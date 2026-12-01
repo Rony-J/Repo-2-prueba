@@ -223,19 +223,18 @@ function construir(){
   tarjetas=PRODUCTOS.map(p=>{
     const lb=p.u==='lb', of=p.pe<p.p, el=document.createElement('article'); el.className='prod';
     const controles=p.agotado?'<p class="vacio"><b>Agotado por ahora</b></p>':`
-    ${lb?`<div class="chips">${[[.25,'¼'],[.5,'½'],[1,'1'],[2,'2']].map(([q,t])=>`<button type="button" data-q="${q}" aria-label="${t} libra">${t}</button>`).join('')}</div>`:''}
-    <div class="paso"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Más">+</button></div>
-    ${lb?`<label class="pesos" style="flex-direction:row">o RD$<input inputmode="numeric" placeholder="por pesos" aria-label="Pedir ${esc(p.n)} por pesos"></label>`:''}
+    ${lb?'':`<div class="paso"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Más">+</button></div>`}
+    ${lb?`<label class="pesos" style="flex-direction:row">RD$<input inputmode="numeric" placeholder="¿cuántos pesos?" aria-label="Pedir ${esc(p.n)} por pesos"></label>`:''}
     <div class="subtotal" aria-live="polite"></div>
     <button type="button" class="agregar">Echar al carrito</button>`;
     el.innerHTML=`<div class="foto con"><img alt="${esc(p.n)}" src="${esc(p.url)}">${of?'<span class="etq">OFERTA</span>':''}<span class="precio">${rd(p.pe)} ${lb?'la libra':'c/u'}${of?` <s>${rd(p.p)}</s>`:''}</span></div>
     <div class="info"><h2>${esc(p.n)}</h2>${controles}</div>`;
     $('grid').appendChild(el);
     if(p.agotado)return {p,el};
-    let q=1,t=p.pe,aviso;
+    let q=lb?0:1,t=lb?0:p.pe,aviso;
     const inp=el.querySelector('.pesos input'), btn=el.querySelector('.agregar');
     const pintar=()=>{
-      el.querySelector('output').textContent=q>0?cantidad(p,q).replace(/ unidad(es)?$/,' und.').replace('aprox.','≈'):'0';
+      const o=el.querySelector('output');if(o)o.textContent=q>0?cantidad(p,q).replace(/ unidad(es)?$/,' und.').replace('aprox.','≈'):'0';
       el.querySelector('.subtotal').textContent=rd(t);
       el.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',!inp.value&&+b.dataset.q===q));
       btn.disabled=!(t>0);
@@ -246,7 +245,7 @@ function construir(){
       if(b.dataset.q)poner(+b.dataset.q);
       else if(b.dataset.d){const paso=lb?.25:1;const base=lb?(+b.dataset.d>0?Math.floor(q*4+1e-6):Math.ceil(q*4-1e-6))/4:q;poner(Math.min(100,Math.max(paso,base+ +b.dataset.d*paso)))}
       else{
-        const l=carrito[p.id]||{q:0,t:0};carrito[p.id]={q:l.q+q,t:cent(l.t+t)};
+        carrito[p.id]={q,t:cent(t)};
         guardar();pintarCarrito();
         b.textContent='Agregado ✓';b.classList.add('ok');clearTimeout(aviso);
         aviso=setTimeout(()=>{b.textContent='Echar al carrito';b.classList.remove('ok')},1100);
@@ -254,7 +253,7 @@ function construir(){
     });
     if(inp)inp.addEventListener('input',()=>{
       inp.value=inp.value.replace(/\D/g,'').slice(0,5);
-      if(!inp.value){poner(1);return}
+      if(!inp.value){poner(0);return}
       t=+inp.value;q=t/p.pe;pintar();
     });
     pintar(); return {p,el};
