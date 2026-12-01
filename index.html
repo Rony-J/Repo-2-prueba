@@ -43,6 +43,7 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-bloc
 .prod{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .foto{position:relative}
 .foto img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.foto:not(.con) .precio{position:static;display:inline-block;margin:10px 0 0 10px}
 .precio{position:absolute;left:8px;bottom:8px;background:var(--amarillo);color:var(--amarillo-fg);font:800 1rem/1 var(--display);padding:6px 9px 4px;border-radius:6px;box-shadow:2px 2px 0 rgba(0,0,0,.35)}
 .info{padding:10px;display:flex;flex-direction:column;gap:8px;flex:1}
 .info h2{font:700 1.08rem/1.15 var(--display);margin:0;min-height:2.3em}
@@ -87,38 +88,55 @@ form input,form textarea,form select{width:100%;padding:9px 11px;border:1.5px so
   aside{display:flex;position:sticky;inset:auto;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);z-index:1;border:1px solid var(--line);border-radius:14px;padding:16px}
   #barra,#cerrar{display:none}
 }
-.subirfoto,.aviso{display:none}
-body.dueno .subirfoto{display:block;position:relative;text-align:center;border:2px dashed var(--azul);border-radius:9px;padding:8px 4px;color:var(--azul);font-weight:800;font-size:.85rem;cursor:pointer}
-.subirfoto input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.subirfoto:focus-within{outline:3px solid var(--amarillo)}
-body.dueno .aviso{display:block;background:var(--amarillo);color:var(--amarillo-fg);padding-block:10px;font-weight:800}
+#dueno{display:none}
+body.dueno #dueno{display:block}
+#duenoTab{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:40;border:0;background:var(--amarillo);color:var(--amarillo-fg);font:800 .95rem var(--display);padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;border-radius:0 0 12px 12px;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap}
+#duenoPanel{position:fixed;top:0;left:0;right:0;z-index:35;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-bottom:4px solid var(--amarillo);box-shadow:0 8px 20px rgba(0,0,0,.3);padding:calc(46px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));transform:translateY(-105%);visibility:hidden;transition:transform .25s,visibility .25s}
+#duenoPanel.abierto{transform:none;visibility:visible}
+@media (prefers-reduced-motion:reduce){#duenoPanel{transition:none}}
+.est-msg{margin:0 0 6px;color:var(--muted);font-size:.85rem}
+#duenoLista{list-style:none;margin:0 auto;padding:0;max-width:720px}
+#duenoLista li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.mini{width:52px;height:52px;border-radius:8px;background:var(--line);overflow:hidden}
+.mini img{display:block;width:100%;height:100%;object-fit:cover}
+.est{font-size:.8rem;font-weight:800}
+.est.si{color:var(--verde)}
+.est.no{color:var(--rojo)}
+.btnfoto{position:relative;display:block;text-align:center;background:var(--azul);color:var(--azul-fg);border-radius:9px;padding:9px 12px;font-weight:800;font-size:.85rem;cursor:pointer}
+.btnfoto input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.btnfoto:focus-within{outline:3px solid var(--amarillo)}
 </style>
 </head>
 <body>
+
+<div id="dueno">
+  <button id="duenoTab" type="button" aria-expanded="false" aria-controls="duenoPanel">Panel del dueño ▾ <span id="duenoCuenta"></span></button>
+  <section id="duenoPanel" aria-label="Panel del dueño">
+    <p class="est-msg" id="cvEstado" role="status">Aquí salen todos los productos. Los que tienen foto aparecen en la tienda.</p>
+    <ul id="duenoLista"></ul>
+  </section>
+</div>
 
 
 <header>
   <div class="wrap">
     <div>
       <h1 id="nombre">Mi Colmado</h1>
-      <p>Escoge, echa al carrito y manda tu pedido por WhatsApp.</p>
     </div>
     <p>WhatsApp: <span class="tel">809-371-1341</span></p>
   </div>
   <div class="toldo" aria-hidden="true"></div>
 </header>
 
-<div class="aviso"><div class="wrap">Modo dueño: toca “Subir foto” en cada producto. <span id="cvEstado" role="status"></span></div></div>
 
 <main class="wrap">
   <section aria-label="Productos">
-    <div class="filtros">
+    <div class="filtros" id="filtros" hidden>
       <input id="buscar" type="search" placeholder="Buscar producto (ej. arroz)" aria-label="Buscar producto">
       <div class="cats" id="cats"></div>
     </div>
     <div class="grid" id="grid"></div>
     <p class="vacio" id="nada" hidden>No encontramos ese producto. Prueba con otro nombre.</p>
-    <p class="nota">Precios y fotos de muestra.</p>
   </section>
 
   <aside id="carrito" aria-label="Carrito">
@@ -160,24 +178,24 @@ body.dueno .aviso{display:block;background:var(--amarillo);color:var(--amarillo-
 // ====== AQUÍ SE CAMBIAN LOS DATOS DEL COLMADO ======
 const NOMBRE = 'Mi Colmado';
 const WHATSAPP = '18093711341';
-// u: 'lb' = por libra, 'u' = por unidad. foto: pon aquí la foto real (si se deja vacío sale un dibujo).
+// u: 'lb' = por libra, 'u' = por unidad. fotos: se suben desde el modo dueño (tu enlace con #dueno al final).
 const PRODUCTOS = [
-  {id:'hroja',  n:'Habichuelas rojas',  p:100, u:'lb', c:'Granos', d:['granos','#8e2a22','#e8d7b8','h'], foto:''},
-  {id:'hnegra', n:'Habichuelas negras', p:90,  u:'lb', c:'Granos', d:['granos','#2a2226','#e8d7b8','h'], foto:''},
-  {id:'arroz',  n:'Arroz selecto',      p:40,  u:'lb', c:'Granos', d:['granos','#fbf7ea','#9a7b52','a'], foto:''},
-  {id:'azucar', n:'Azúcar crema',       p:35,  u:'lb', c:'Granos', d:['granos','#e9c684','#a9783f','z'], foto:''},
-  {id:'guandul',n:'Guandules',          p:95,  u:'lb', c:'Granos', d:['granos','#8f9a45','#e8d7b8','g'], foto:''},
-  {id:'salami', n:'Salami',             p:120, u:'lb', c:'Carnes y quesos', d:['salami'], foto:''},
-  {id:'queso',  n:'Queso de freír',     p:220, u:'lb', c:'Carnes y quesos', d:['queso'], foto:''},
-  {id:'pollo',  n:'Pollo',              p:90,  u:'lb', c:'Carnes y quesos', d:['pollo'], foto:''},
-  {id:'cebolla',n:'Cebolla roja',       p:60,  u:'lb', c:'Víveres y vegetales', d:['redondo','#8d2c6b','#dfe8d2','c'], foto:''},
-  {id:'tomate', n:'Tomate',             p:50,  u:'lb', c:'Víveres y vegetales', d:['redondo','#d9382b','#dfe8d2','t'], foto:''},
-  {id:'papa',   n:'Papa',               p:40,  u:'lb', c:'Víveres y vegetales', d:['redondo','#c39a5b','#dfe8d2','p'], foto:''},
-  {id:'platano',n:'Plátano verde',      p:25,  u:'u',  c:'Víveres y vegetales', d:['platano'], foto:''},
-  {id:'huevo',  n:'Huevo',              p:8,   u:'u',  c:'Del colmado', d:['huevo'], foto:''},
-  {id:'pan',    n:'Pan de agua',        p:7,   u:'u',  c:'Del colmado', d:['pan'], foto:''},
-  {id:'aceite', n:'Aceite (botella)',   p:95,  u:'u',  c:'Del colmado', d:['botella','#e8b416','#2e7d32'], foto:''},
-  {id:'leche',  n:'Leche 1 litro',      p:85,  u:'u',  c:'Del colmado', d:['leche'], foto:''},
+  {id:'hroja',  n:'Habichuelas rojas',  p:100, u:'lb', c:'Granos', foto:''},
+  {id:'hnegra', n:'Habichuelas negras', p:90,  u:'lb', c:'Granos', foto:''},
+  {id:'arroz',  n:'Arroz selecto',      p:40,  u:'lb', c:'Granos', foto:''},
+  {id:'azucar', n:'Azúcar crema',       p:35,  u:'lb', c:'Granos', foto:''},
+  {id:'guandul',n:'Guandules',          p:95,  u:'lb', c:'Granos', foto:''},
+  {id:'salami', n:'Salami',             p:120, u:'lb', c:'Carnes y quesos', foto:''},
+  {id:'queso',  n:'Queso de freír',     p:220, u:'lb', c:'Carnes y quesos', foto:''},
+  {id:'pollo',  n:'Pollo',              p:90,  u:'lb', c:'Carnes y quesos', foto:''},
+  {id:'cebolla',n:'Cebolla roja',       p:60,  u:'lb', c:'Víveres y vegetales', foto:''},
+  {id:'tomate', n:'Tomate',             p:50,  u:'lb', c:'Víveres y vegetales', foto:''},
+  {id:'papa',   n:'Papa',               p:40,  u:'lb', c:'Víveres y vegetales', foto:''},
+  {id:'platano',n:'Plátano verde',      p:25,  u:'u',  c:'Víveres y vegetales', foto:''},
+  {id:'huevo',  n:'Huevo',              p:8,   u:'u',  c:'Del colmado', foto:''},
+  {id:'pan',    n:'Pan de agua',        p:7,   u:'u',  c:'Del colmado', foto:''},
+  {id:'aceite', n:'Aceite (botella)',   p:95,  u:'u',  c:'Del colmado', foto:''},
+  {id:'leche',  n:'Leche 1 litro',      p:85,  u:'u',  c:'Del colmado', foto:''},
 ];
 
 // ====== CloudVery: almacén de las fotos ======
@@ -228,75 +246,6 @@ async function achicar(file, nombre) {
   return new File([blob], nombre, { type: 'image/jpeg' });
 }
 
-// ====== Dibujos de muestra ======
-function dibujo(p){
-  const cv=document.createElement('canvas'); cv.width=400; cv.height=300;
-  const g=cv.getContext('2d'); const [tipo,c1,c2,v]=p.d;
-  let s=[...p.id].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,7);
-  const r=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
-  const fondo=c=>{g.fillStyle=c;g.fillRect(0,0,400,300)};
-  const oval=(x,y,a,b,ang,color,brillo=true)=>{
-    g.save();g.translate(x,y);g.rotate(ang);
-    g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.ellipse(3,5,a,b,0,0,7);g.fill();
-    g.fillStyle=color;g.beginPath();g.ellipse(0,0,a,b,0,0,7);g.fill();
-    if(brillo){g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.ellipse(-a*.3,-b*.4,a*.35,b*.2,0,0,7);g.fill();}
-    g.restore();
-  };
-  const caja=(x,y,w,h,rad,color)=>{g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,rad);g.fill()};
-  if(tipo==='granos'){
-    fondo(c2);
-    const [n,a,b]={h:[380,22,14],a:[900,15,5],z:[2600,5,4],g:[500,14,12]}[v];
-    for(let i=0;i<n;i++){
-      const t=r()*6.283,d=Math.sqrt(r()),x=200+Math.cos(t)*d*185,y=155+Math.sin(t)*d*132;
-      oval(x,y,a,b,r()*3.14,c1,v!=='z');
-      if(v==='z'&&r()<.3){g.fillStyle='rgba(255,255,255,.6)';g.fillRect(x,y,3,3)}
-    }
-  } else if(tipo==='salami'){
-    fondo('#e6dccb');
-    [[110,120],[215,175],[305,130]].forEach(([x,y])=>{
-      oval(x,y,88,88,0,'#7c1f1c',false);oval(x,y,76,76,0,'#c0473d',false);
-      for(let i=0;i<70;i++){const t=r()*6.28,d=Math.sqrt(r())*68;oval(x+Math.cos(t)*d,y+Math.sin(t)*d,2+r()*5,2+r()*4,r()*3,'#f3d9cd',false)}
-    });
-  } else if(tipo==='queso'){
-    fondo('#3f6f8f');
-    [[60,70],[120,140]].forEach(([x,y])=>{caja(x+8,y+10,220,95,14,'rgba(0,0,0,.25)');caja(x,y,220,95,14,'#fbf1cf');caja(x+10,y+8,200,18,9,'#fffaea');
-      for(let i=0;i<14;i++)oval(x+20+r()*180,y+35+r()*48,3+r()*5,3+r()*4,0,'#ead99f',false)});
-  } else if(tipo==='pollo'){
-    fondo('#b9d4cf');
-    [[150,115,.5],[250,195,-2.7]].forEach(([x,y,a])=>{g.save();g.translate(x,y);g.rotate(a);
-      caja(40,-13,95,26,13,'#fff3df');oval(137,-12,16,16,0,'#fff3df');oval(137,12,16,16,0,'#fff3df');
-      oval(0,0,90,62,0,'#efb08c');g.restore()});
-  } else if(tipo==='redondo'){
-    fondo(c2);
-    [[105,105],[250,90],[330,180],[180,190],[75,220],[270,235]].forEach(([x,y])=>{
-      const R=55+r()*12; oval(x,y,v==='p'?R*1.15:R,v==='p'?R*.75:R*.93,v==='p'?r()*3:0,c1);
-      if(v==='t')for(let i=0;i<5;i++)oval(x+Math.cos(i*1.256)*12,y-R*.7+Math.sin(i*1.256)*7,14,5,i*1.256,'#2e7d32',false);
-      if(v==='c'){g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=2;for(let k=-1;k<=1;k++){g.beginPath();g.ellipse(x,y,R*.35+Math.abs(k)*R*.3,R*.85,0,0,7);g.stroke()}caja(x-5,y-R-10,10,20,4,'#c9a36b')}
-      if(v==='p')for(let i=0;i<7;i++)oval(x-35+r()*70,y-22+r()*44,3,2,0,'#8a6a38',false);
-    });
-  } else if(tipo==='platano'){
-    fondo('#f1d9a5'); g.lineCap='round';
-    for(let i=0;i<4;i++){const y=20+i*45;
-      [['rgba(0,0,0,.2)',46,8],['#4f7d24',46,0],['#79a83a',16,-9]].forEach(([c,w,o])=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(75,y+25+o);g.quadraticCurveTo(200,y+150+o,330,y+35+o);g.stroke()});
-      caja(322,y+14,24,20,6,'#4a3a1c');}
-  } else if(tipo==='huevo'){
-    fondo('#7d8f6a');
-    for(let f=0;f<3;f++)for(let k=0;k<4;k++){const x=65+k*90,y=62+f*90;oval(x,y,40,40,0,'#66754f',false);oval(x,y-3,29,37,0,'#d9a06a')}
-  } else if(tipo==='pan'){
-    fondo('#8c5a3c');
-    [[130,90,-.25],[275,130,.2],[145,205,.15],[290,230,-.2]].forEach(([x,y,a])=>{oval(x,y,95,48,a,'#d99a45');oval(x,y-5,62,12,a,'#f4d08c',false)});
-  } else if(tipo==='botella'){
-    fondo('#cfe0f2');
-    caja(180,22,40,30,5,c2);caja(185,48,30,40,4,c1);caja(140,80,120,200,32,c1);
-    caja(140,145,120,75,0,'#fff8e1');oval(200,182,18,26,.5,c2);caja(155,95,12,45,6,'rgba(255,255,255,.45)');
-  } else if(tipo==='leche'){
-    fondo('#f4c9c0');
-    g.fillStyle='#dbe7f5';g.beginPath();g.moveTo(135,85);g.lineTo(165,40);g.lineTo(235,40);g.lineTo(265,85);g.fill();
-    caja(165,22,70,22,3,'#1565c0');caja(135,82,130,198,6,'#fff');caja(135,170,130,70,0,'#1565c0');oval(200,128,22,28,0,'#9cc3ee');
-  }
-  return cv.toDataURL('image/jpeg',.82);
-}
-
 // ====== Cálculos ======
 const $=id=>document.getElementById(id);
 const porId=Object.fromEntries(PRODUCTOS.map(p=>[p.id,p]));
@@ -316,16 +265,15 @@ const guardar=()=>{try{localStorage.setItem('carrito',JSON.stringify(carrito))}c
 // ====== Productos ======
 $('nombre').textContent=NOMBRE;
 const tarjetas=PRODUCTOS.map(p=>{
-  const lb=p.u==='lb', el=document.createElement('article'); el.className='prod';
-  el.innerHTML=`<div class="foto"><img alt="${p.n}"><span class="precio">${rd(p.p)} ${lb?'la libra':'c/u'}</span></div>
+  const lb=p.u==='lb', el=document.createElement('article'); el.className='prod'; el.hidden=true;
+  el.innerHTML=`<div class="foto"><img alt="${p.n}" hidden><span class="precio">${rd(p.p)} ${lb?'la libra':'c/u'}</span></div>
   <div class="info"><h2>${p.n}</h2>
   ${lb?`<div class="chips">${[[.25,'¼'],[.5,'½'],[1,'1'],[2,'2']].map(([q,t])=>`<button type="button" data-q="${q}" aria-label="${t} libra">${t}</button>`).join('')}</div>`:''}
   <div class="paso"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Más">+</button></div>
   ${lb?`<label class="pesos" style="flex-direction:row">o RD$<input id="pesos-${p.id}" inputmode="numeric" placeholder="por pesos" aria-label="Pedir ${p.n} por pesos"></label>`:''}
   <div class="subtotal" aria-live="polite"></div>
-  <button type="button" class="agregar">Echar al carrito</button>
-  <label class="subirfoto"><span>Subir foto</span><input type="file" accept="image/*" aria-label="Subir foto de ${p.n}"></label></div>`;
-  el.querySelector('img').src=p.foto||dibujo(p);
+  <button type="button" class="agregar">Echar al carrito</button></div>`;
+  if(p.foto)ponerFoto(p,el,p.foto);
   let q=1,t=p.p,aviso;
   const inp=el.querySelector('.pesos input'), btn=el.querySelector('.agregar');
   const pintar=()=>{
@@ -351,28 +299,54 @@ const tarjetas=PRODUCTOS.map(p=>{
     if(!inp.value){poner(1);return}
     t=+inp.value;q=t/p.p;pintar();
   });
-  el.querySelector('.subirfoto input').addEventListener('change',e=>subirFoto(p,el,e.target));
   pintar(); $('grid').appendChild(el); return {p,el};
 });
 
+// ====== Panel del dueño: todos los productos ======
+const filas={};
+PRODUCTOS.forEach(p=>{
+  const li=document.createElement('li');
+  li.innerHTML=`<div class="mini"><img alt="" hidden></div>
+    <div><b>${p.n}</b><div class="est no">Sin foto · no sale en la tienda</div></div>
+    <label class="btnfoto"><span>Subir foto</span><input type="file" accept="image/*" aria-label="Subir foto de ${p.n}"></label>`;
+  $('duenoLista').appendChild(li);
+  filas[p.id]={img:li.querySelector('img'),est:li.querySelector('.est'),txt:li.querySelector('.btnfoto span')};
+  li.querySelector('input').addEventListener('change',e=>subirFoto(p,tarjetas.find(t=>t.p===p).el,e.target));
+});
+const contar=()=>{$('duenoCuenta').textContent='('+PRODUCTOS.filter(p=>p.tiene).length+'/'+PRODUCTOS.length+' con foto)'};
+contar();
+$('duenoTab').onclick=()=>{const a=$('duenoPanel').classList.toggle('abierto');$('duenoTab').setAttribute('aria-expanded',a)};
+let cargado=false;
+
 // ====== Fotos ======
-// Pone la foto; si no carga, deja la imagen que había
-function ponerFoto(el, url) {
-  const img = el.querySelector('.foto img'), antes = img.src;
-  img.onerror = () => { img.onerror = null; img.src = antes; };
-  img.src = url;
+// Pone la foto cuando termina de cargar; solo entonces el producto sale en la tienda
+function ponerFoto(p, el, url) {
+  return new Promise(ok => {
+    const t = new Image();
+    t.onload = () => {
+      const img = el.querySelector('.foto img');
+      img.src = url; img.hidden = false; el.querySelector('.foto').classList.add('con');
+      const f = filas[p.id];
+      f.img.src = url; f.img.hidden = false; f.txt.textContent = 'Cambiar foto';
+      f.est.textContent = 'Con foto · sale en la tienda'; f.est.className = 'est si';
+      p.tiene = true; contar(); filtrar(); ok(true);
+    };
+    t.onerror = () => ok(false);
+    t.src = url;
+  });
 }
 async function cargarFotos() {
   try {
     const lista = await CloudVery.listar();
     await Promise.all(tarjetas.map(async ({ p, el }) => {
       for (const f of fotosDe(lista, p.id)) {
-        try { const url = await CloudVery.ver(f.id); if (url) { ponerFoto(el, url); return; } } catch (e) {}
+        try { const url = await CloudVery.ver(f.id); if (url && await ponerFoto(p, el, url)) return; } catch (e) {}
       }
     }));
   } catch (error) {
     $('cvEstado').textContent = 'No se pudieron cargar las fotos: ' + error.message;
   }
+  cargado = true; filtrar();
 }
 async function subirFoto(p, el, campo) {
   const file = campo.files[0];
@@ -382,7 +356,7 @@ async function subirFoto(p, el, campo) {
   try {
     const foto = await achicar(file, nombreBase(p.id) + Date.now() + '.jpg');
     const nuevo = await CloudVery.subir(foto);
-    ponerFoto(el, URL.createObjectURL(foto));
+    await ponerFoto(p, el, URL.createObjectURL(foto));
     texto.textContent = 'Cambiar foto';
     estado.textContent = 'Foto de ' + p.n + ' guardada.';
     // Borra las fotos anteriores de este mismo producto
@@ -396,7 +370,7 @@ async function subirFoto(p, el, campo) {
   campo.disabled = false; campo.value = '';
 }
 // Los botones para subir fotos salen al abrir la página con #dueno al final
-const modoDueno = () => document.body.classList.toggle('dueno', location.hash === '#dueno');
+const modoDueno = () => { const on = location.hash === '#dueno'; document.body.classList.toggle('dueno', on); if (!on) $('duenoPanel').classList.remove('abierto'); };
 addEventListener('hashchange', modoDueno);
 modoDueno();
 cargarFotos();
@@ -405,9 +379,14 @@ cargarFotos();
 let cat='Todo';
 const limpio=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function filtrar(){
+  const hay=PRODUCTOS.some(p=>p.tiene);
+  if(cat!=='Todo'&&!PRODUCTOS.some(p=>p.tiene&&p.c===cat)){cat='Todo';[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',x.textContent==='Todo'))}
+  $('filtros').hidden=!hay;
+  [...$('cats').children].forEach(x=>{x.hidden=x.textContent!=='Todo'&&!PRODUCTOS.some(p=>p.tiene&&p.c===x.textContent)});
   const b=limpio($('buscar').value.trim());let n=0;
-  tarjetas.forEach(({p,el})=>{el.hidden=!((cat==='Todo'||p.c===cat)&&limpio(p.n).includes(b));if(!el.hidden)n++});
-  $('nada').hidden=n>0;
+  tarjetas.forEach(({p,el})=>{el.hidden=!(p.tiene&&(cat==='Todo'||p.c===cat)&&limpio(p.n).includes(b));if(!el.hidden)n++});
+  $('nada').textContent='No encontramos ese producto. Prueba con otro nombre.';
+  $('nada').hidden=!(hay&&n===0&&cargado);
 }
 ['Todo',...new Set(PRODUCTOS.map(p=>p.c))].forEach(c=>{
   const b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',c===cat);
