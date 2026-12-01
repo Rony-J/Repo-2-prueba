@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel del dueño</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito+Sans:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#eef3fb;--card:#fff;--fg:#14213d;--muted:#55627d;--line:#d5deee;--azul:#0d47a1;--azul-fg:#fff;--amarillo:#ffc928;--rojo:#c62828;--verde:#0b7a45;--display:'Baloo 2','Trebuchet MS',sans-serif;--body:'Nunito Sans',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1324;--card:#162039;--fg:#eaf0ff;--muted:#a3b0cc;--line:#2a375a;--azul:#6ea2ff;--azul-fg:#08112a;--rojo:#ff8a80;--verde:#35c77c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 var(--body)}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+h1{font:800 1.6rem var(--display);margin:0}
+header{background:#0d47a1;color:#fff}
+header .wrap{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;padding-top:calc(14px + env(safe-area-inset-top))}
+header h1{color:var(--amarillo)}
+header a{color:#fff;font-weight:800}
+.btn{display:inline-block;border:0;border-radius:9px;background:var(--azul);color:var(--azul-fg);font-weight:800;padding:11px 16px;cursor:pointer;text-align:center;position:relative}
+.btn:disabled{opacity:.45}
+.btn.s{padding:7px 10px;font-size:.85rem}
+.btn.s input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.btn.del{background:var(--rojo);color:#fff}
+.barra{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0 14px}
+#estado{font-weight:800;color:var(--verde)}
+#estado.err{color:var(--rojo)}
+#lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+#lista li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 12px}
+.mini{width:64px;height:64px;border-radius:8px;background:var(--line);overflow:hidden}
+.mini img{width:100%;height:100%;object-fit:cover;display:block}
+.dato div{color:var(--muted)}
+.dato b{color:var(--fg);font-size:1.05rem}
+.t{display:inline-block;font-size:.75rem;font-weight:800;border-radius:6px;padding:2px 7px;margin:3px 4px 0 0;color:#fff}
+.t.no{background:#7a8499}.t.of{background:var(--rojo)}.t.ag{background:#333}
+.acc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#pin{max-width:340px;margin:20vh auto 0;display:flex;flex-direction:column;gap:12px}
+input,select{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);font-size:16px}
+label.c{display:flex;flex-direction:column;gap:3px;font-weight:800;font-size:.85rem}
+dialog{width:min(480px,94vw);border:0;border-radius:14px;padding:18px;background:var(--card);color:var(--fg)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+#f{display:flex;flex-direction:column;gap:10px}
+#f h2{font:800 1.4rem var(--display);margin:0}
+.fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.error{color:var(--rojo);font-weight:800;margin:0}
+.ck{flex-direction:row!important;align-items:center;gap:8px!important}
+.ck input{width:auto}
+</style>
+</head>
+<body>
+
+<div id="pin" class="wrap">
+  <h1>Panel del dueño</h1>
+  <label class="c">PIN <input id="pinIn" type="password" inputmode="numeric" autocomplete="off"></label>
+  <button class="btn" id="pinOk" type="button">Entrar</button>
+  <p class="error" id="pinErr" hidden>PIN incorrecto</p>
+</div>
+
+<div id="app" hidden>
+  <header><div class="wrap"><h1>Mi Colmado · Dueño</h1><a href="index.html" target="_blank">Ver tienda</a></div></header>
+  <main class="wrap">
+    <div class="barra"><button class="btn" id="nuevo" type="button" disabled>+ Nuevo producto</button><span id="estado" role="status"></span></div>
+    <div id="semilla" hidden>
+      <p>Todavía no hay productos. Puedes empezar con la lista de ejemplo o crear los tuyos.</p>
+      <button class="btn" id="usarSemilla" type="button">Cargar los 16 de ejemplo</button>
+    </div>
+    <ul id="lista"></ul>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form id="f" novalidate>
+    <h2 id="tit">Producto</h2>
+    <label class="c">Nombre <input id="fNombre" autocomplete="off"></label>
+    <div class="fila">
+      <label class="c">Precio (RD$) <input id="fPrecio" inputmode="decimal"></label>
+      <label class="c">Se vende por <select id="fUnidad"><option value="lb">Libra</option><option value="u">Unidad</option></select></label>
+    </div>
+    <label class="c">Categoría <input id="fCat" list="cats" placeholder="Ej. Granos" autocomplete="off"></label>
+    <datalist id="cats"></datalist>
+    <label class="c">Precio de oferta (opcional) <input id="fOferta" inputmode="decimal" placeholder="Déjalo vacío si no hay oferta"></label>
+    <label class="c ck"><input type="checkbox" id="fAgotado"> Agotado por ahora</label>
+    <label class="c">Foto <input type="file" id="fFoto" accept="image/*"></label>
+    <p class="error" id="fErr" role="alert" hidden></p>
+    <div class="fila"><button class="btn" type="submit">Guardar</button><button class="btn" type="button" id="cancelar" style="background:var(--muted)">Cancelar</button></div>
+  </form>
+</dialog>
+
+<script>
+const PIN = '1234'; // CAMBIA ESTE NÚMERO
+
+// ====== CloudVery (mismo almacén que la tienda) ======
+const CloudVery = (() => {
+  const BASE = 'https://rony-j.vercel.app/api';
+  const auth = { Authorization: 'Bearer cv_live_suiRuBocLdoo0J0qyjsCNztYdsMQG_pOHVQVIRJljf8' };
+  async function pedir(url, opciones = { headers: auth }) {
+    const r = await fetch(url, opciones);
+    const t = await r.text();
+    if (!r.ok) throw new Error(r.status + ' ' + t);
+    try { return JSON.parse(t); } catch { return {}; }
+  }
+  return {
+    async subir(file) {
+      const s = await pedir(BASE + '/files', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType: file.type || 'application/octet-stream', sizeBytes: file.size }) });
+      await pedir(s.uploadUrl, { method: s.method, headers: s.headers, body: file });
+      await pedir(BASE + '/files/' + s.fileId + '/complete', { method: 'POST', headers: auth });
+      return s.fileId;
+    },
+    listar: async () => (await pedir(BASE + '/files')).files,
+    ver: async id => (await pedir(BASE + '/files/' + id)).downloadUrl,
+    borrar: id => pedir(BASE + '/files/' + id, { method: 'DELETE', headers: auth })
+  };
+})();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const rd = n => 'RD$' + (Math.round(n * 100) / 100).toLocaleString('en-US');
+const num = v => +String(v).replace(',', '.').replace(/[^\d.]/g, '') || 0;
+const arch = l => (l || []).map(f => ({ id: f.id || f.fileId, n: f.filename || f.name || f.originalName || '' })).filter(f => f.id);
+const nombreBase = id => 'colmado__' + id + '__';
+const fotosDe = (l, id) => arch(l).filter(f => f.n.startsWith(nombreBase(id))).sort((a, b) => b.n.localeCompare(a.n));
+const catalogos = l => arch(l).filter(f => f.n.startsWith('colmado__catalogo__')).sort((a, b) => b.n.localeCompare(a.n));
+
+async function achicar(file, nombre) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
+  return new File([blob], nombre, { type: 'image/jpeg' });
+}
+
+const SEMILLA = [
+  ['hroja','Habichuelas rojas',100,'lb','Granos'],['hnegra','Habichuelas negras',90,'lb','Granos'],['arroz','Arroz selecto',40,'lb','Granos'],
+  ['azucar','Azúcar crema',35,'lb','Granos'],['guandul','Guandules',95,'lb','Granos'],['salami','Salami',120,'lb','Carnes y quesos'],
+  ['queso','Queso de freír',220,'lb','Carnes y quesos'],['pollo','Pollo',90,'lb','Carnes y quesos'],['cebolla','Cebolla roja',60,'lb','Víveres y vegetales'],
+  ['tomate','Tomate',50,'lb','Víveres y vegetales'],['papa','Papa',40,'lb','Víveres y vegetales'],['platano','Plátano verde',25,'u','Víveres y vegetales'],
+  ['huevo','Huevo',8,'u','Del colmado'],['pan','Pan de agua',7,'u','Del colmado'],['aceite','Aceite (botella)',95,'u','Del colmado'],['leche','Leche 1 litro',85,'u','Del colmado']
+].map(([id, n, p, u, c]) => ({ id, n, p, u, c }));
+
+let prods = [], thumbs = {}, editando = null, listo = false;
+const estado = (m, err) => { $('estado').textContent = m; $('estado').className = err ? 'err' : ''; };
+
+// ====== Cargar y guardar el catálogo ======
+async function cargar() {
+  estado('Cargando…');
+  try {
+    const lista = await CloudVery.listar(), c = catalogos(lista);
+    prods = c.length ? ((await (await fetch(await CloudVery.ver(c[0].id))).json()).productos || []) : [];
+    thumbs = {};
+    await Promise.all(prods.map(async p => {
+      for (const f of fotosDe(lista, p.id)) { try { const u = await CloudVery.ver(f.id); if (u) { thumbs[p.id] = u; return; } } catch (e) {} }
+    }));
+    listo = true; estado('');
+  } catch (e) { listo = false; estado('No se pudo cargar: ' + e.message + ' (recarga la página)', true); }
+  pintar();
+}
+let cola = Promise.resolve();
+function guardar() {
+  if (!listo) return cola;
+  estado('Guardando…');
+  cola = cola.then(async () => {
+    const f = new File([JSON.stringify({ v: 1, productos: prods })], 'colmado__catalogo__' + Date.now() + '.json', { type: 'application/json' });
+    const nuevo = await CloudVery.subir(f);
+    for (const x of catalogos(await CloudVery.listar())) if (x.id !== nuevo) { try { await CloudVery.borrar(x.id); } catch (e) {} }
+  }).then(() => estado('Guardado ✓ ya se ve en la tienda'), e => estado('Error al guardar: ' + e.message, true));
+  return cola;
+}
+async function subirFoto(p, file) {
+  estado('Subiendo foto…');
+  try {
+    const foto = await achicar(file, nombreBase(p.id) + Date.now() + '.jpg');
+    const nuevo = await CloudVery.subir(foto);
+    thumbs[p.id] = URL.createObjectURL(foto); pintar();
+    for (const f of fotosDe(await CloudVery.listar(), p.id)) if (f.id !== nuevo) { try { await CloudVery.borrar(f.id); } catch (e) {} }
+    estado('Foto guardada ✓ ya se ve en la tienda');
+  } catch (e) { estado('Error al subir la foto: ' + e.message, true); }
+}
+
+// ====== Lista ======
+function pintar() {
+  $('nuevo').disabled = !listo;
+  $('semilla').hidden = !(listo && !prods.length);
+  $('lista').innerHTML = prods.map(p => {
+    const of = p.oferta > 0 && p.oferta < p.p, u = p.u === 'lb' ? 'la libra' : 'c/u', foto = thumbs[p.id];
+    return `<li data-id="${esc(p.id)}">
+      <div class="mini">${foto ? `<img src="${esc(foto)}" alt="">` : ''}</div>
+      <div class="dato"><b>${esc(p.n)}</b>
+        <div>${of ? `${rd(p.oferta)} ${u} <s>${rd(p.p)}</s>` : `${rd(p.p)} ${u}`} · ${esc(p.c || 'Sin categoría')}</div>
+        <div>${foto ? '' : '<span class="t no">Sin foto: no sale en la tienda</span>'}${of ? '<span class="t of">OFERTA</span>' : ''}${p.agotado ? '<span class="t ag">AGOTADO</span>' : ''}</div></div>
+      <div class="acc">
+        <label class="btn s">${foto ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-a="foto"></label>
+        <button class="btn s" data-a="edit" type="button">Editar</button>
+        <button class="btn s" data-a="oferta" type="button">${of ? 'Quitar oferta' : 'Poner oferta'}</button>
+        <button class="btn s" data-a="agot" type="button">${p.agotado ? 'Ya hay' : 'Agotado'}</button>
+        <button class="btn s del" data-a="borrar" type="button">Borrar</button>
+      </div></li>`;
+  }).join('');
+}
+const prodDe = el => prods.find(p => p.id === el.closest('li').dataset.id);
+$('lista').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const p = prodDe(b), a = b.dataset.a;
+  if (a === 'edit') abrir(p);
+  else if (a === 'oferta') { if (p.oferta) { delete p.oferta; pintar(); guardar(); } else abrir(p, 'fOferta'); }
+  else if (a === 'agot') { p.agotado = !p.agotado; pintar(); guardar(); }
+  else if (a === 'borrar') {
+    if (b.dataset.seguro) { borrar(p); return; }
+    b.dataset.seguro = 1; b.textContent = '¿Seguro? Toca otra vez';
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = 'Borrar'; } }, 3000);
+  }
+});
+$('lista').addEventListener('change', e => {
+  if (e.target.dataset.a !== 'foto' || !e.target.files[0]) return;
+  subirFoto(prodDe(e.target), e.target.files[0]); e.target.value = '';
+});
+async function borrar(p) {
+  prods = prods.filter(x => x !== p); delete thumbs[p.id]; pintar(); guardar();
+  try { for (const f of fotosDe(await CloudVery.listar(), p.id)) await CloudVery.borrar(f.id); } catch (e) {}
+}
+
+// ====== Formulario ======
+function abrir(p, foco) {
+  editando = p || null;
+  $('tit').textContent = p ? 'Editar producto' : 'Nuevo producto';
+  $('fNombre').value = p ? p.n : ''; $('fPrecio').value = p ? p.p : ''; $('fUnidad').value = p ? p.u : 'lb';
+  $('fCat').value = p ? p.c || '' : ''; $('fOferta').value = p && p.oferta ? p.oferta : '';
+  $('fAgotado').checked = !!(p && p.agotado); $('fFoto').value = ''; $('fErr').hidden = true;
+  $('cats').innerHTML = [...new Set(prods.map(x => x.c).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
+  $('dlg').showModal(); $(foco || 'fNombre').focus();
+}
+$('nuevo').onclick = () => abrir(null);
+$('cancelar').onclick = () => $('dlg').close();
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const n = $('fNombre').value.trim(), pr = num($('fPrecio').value), of = num($('fOferta').value);
+  const err = !n ? 'Escribe el nombre.' : !(pr > 0) ? 'Escribe el precio.'
+    : ($('fOferta').value.trim() && !(of > 0 && of < pr)) ? 'La oferta tiene que ser menor que el precio normal.' : '';
+  if (err) { $('fErr').textContent = err; $('fErr').hidden = false; return; }
+  const p = editando || { id: 'p' + Date.now().toString(36) };
+  Object.assign(p, { n, p: pr, u: $('fUnidad').value, c: $('fCat').value.trim(), agotado: $('fAgotado').checked });
+  if (of > 0) p.oferta = of; else delete p.oferta;
+  if (!editando) prods.push(p);
+  const file = $('fFoto').files[0];
+  $('dlg').close(); pintar(); guardar();
+  if (file) await subirFoto(p, file);
+});
+$('usarSemilla').onclick = async () => { prods = SEMILLA.map(p => ({ ...p })); pintar(); await guardar(); cargar(); };
+
+// ====== PIN ======
+function entrar() { $('pin').hidden = true; $('app').hidden = false; cargar(); }
+$('pinOk').onclick = () => { if ($('pinIn').value === PIN) { try { sessionStorage.setItem('ok', '1'); } catch (e) {} entrar(); } else $('pinErr').hidden = false; };
+$('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinOk').click(); });
+try { if (sessionStorage.getItem('ok') === '1') entrar(); } catch (e) {}
+</script>
+</body>
+</html>

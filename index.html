@@ -88,35 +88,11 @@ form input,form textarea,form select{width:100%;padding:9px 11px;border:1.5px so
   aside{display:flex;position:sticky;inset:auto;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);z-index:1;border:1px solid var(--line);border-radius:14px;padding:16px}
   #barra,#cerrar{display:none}
 }
-#dueno{display:none}
-body.dueno #dueno{display:block}
-#duenoTab{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:40;border:0;background:var(--amarillo);color:var(--amarillo-fg);font:800 .95rem var(--display);padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;border-radius:0 0 12px 12px;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap}
-#duenoPanel{position:fixed;top:0;left:0;right:0;z-index:35;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-bottom:4px solid var(--amarillo);box-shadow:0 8px 20px rgba(0,0,0,.3);padding:calc(46px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));transform:translateY(-105%);visibility:hidden;transition:transform .25s,visibility .25s}
-#duenoPanel.abierto{transform:none;visibility:visible}
-@media (prefers-reduced-motion:reduce){#duenoPanel{transition:none}}
-.est-msg{margin:0 0 6px;color:var(--muted);font-size:.85rem}
-#duenoLista{list-style:none;margin:0 auto;padding:0;max-width:720px}
-#duenoLista li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
-.mini{width:52px;height:52px;border-radius:8px;background:var(--line);overflow:hidden}
-.mini img{display:block;width:100%;height:100%;object-fit:cover}
-.est{font-size:.8rem;font-weight:800}
-.est.si{color:var(--verde)}
-.est.no{color:var(--rojo)}
-.btnfoto{position:relative;display:block;text-align:center;background:var(--azul);color:var(--azul-fg);border-radius:9px;padding:9px 12px;font-weight:800;font-size:.85rem;cursor:pointer}
-.btnfoto input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.btnfoto:focus-within{outline:3px solid var(--amarillo)}
+.etq{position:absolute;top:8px;left:8px;background:#c62828;color:#fff;font:800 .8rem/1 var(--display);padding:6px 8px 4px;border-radius:6px;box-shadow:2px 2px 0 rgba(0,0,0,.35)}
+.precio s{font-weight:600;font-size:.75em;opacity:.75;margin-left:4px}
 </style>
 </head>
 <body>
-
-<div id="dueno">
-  <button id="duenoTab" type="button" aria-expanded="false" aria-controls="duenoPanel">Panel del dueño ▾ <span id="duenoCuenta"></span></button>
-  <section id="duenoPanel" aria-label="Panel del dueño">
-    <p class="est-msg" id="cvEstado" role="status">Aquí salen todos los productos. Los que tienen foto aparecen en la tienda.</p>
-    <ul id="duenoLista"></ul>
-  </section>
-</div>
-
 
 <header>
   <div class="wrap">
@@ -175,28 +151,11 @@ body.dueno #dueno{display:block}
 <div id="barra"><button id="abrir" type="button"><span id="bCant">Ver carrito (0)</span><span id="bTotal">RD$0</span></button></div>
 
 <script>
-// ====== AQUÍ SE CAMBIAN LOS DATOS DEL COLMADO ======
+// ====== Datos del colmado ======
+// Los productos, precios, ofertas y fotos se manejan desde admin.html
 const NOMBRE = 'Mi Colmado';
 const WHATSAPP = '18093711341';
-// u: 'lb' = por libra, 'u' = por unidad. fotos: se suben desde el modo dueño (tu enlace con #dueno al final).
-const PRODUCTOS = [
-  {id:'hroja',  n:'Habichuelas rojas',  p:100, u:'lb', c:'Granos', foto:''},
-  {id:'hnegra', n:'Habichuelas negras', p:90,  u:'lb', c:'Granos', foto:''},
-  {id:'arroz',  n:'Arroz selecto',      p:40,  u:'lb', c:'Granos', foto:''},
-  {id:'azucar', n:'Azúcar crema',       p:35,  u:'lb', c:'Granos', foto:''},
-  {id:'guandul',n:'Guandules',          p:95,  u:'lb', c:'Granos', foto:''},
-  {id:'salami', n:'Salami',             p:120, u:'lb', c:'Carnes y quesos', foto:''},
-  {id:'queso',  n:'Queso de freír',     p:220, u:'lb', c:'Carnes y quesos', foto:''},
-  {id:'pollo',  n:'Pollo',              p:90,  u:'lb', c:'Carnes y quesos', foto:''},
-  {id:'cebolla',n:'Cebolla roja',       p:60,  u:'lb', c:'Víveres y vegetales', foto:''},
-  {id:'tomate', n:'Tomate',             p:50,  u:'lb', c:'Víveres y vegetales', foto:''},
-  {id:'papa',   n:'Papa',               p:40,  u:'lb', c:'Víveres y vegetales', foto:''},
-  {id:'platano',n:'Plátano verde',      p:25,  u:'u',  c:'Víveres y vegetales', foto:''},
-  {id:'huevo',  n:'Huevo',              p:8,   u:'u',  c:'Del colmado', foto:''},
-  {id:'pan',    n:'Pan de agua',        p:7,   u:'u',  c:'Del colmado', foto:''},
-  {id:'aceite', n:'Aceite (botella)',   p:95,  u:'u',  c:'Del colmado', foto:''},
-  {id:'leche',  n:'Leche 1 litro',      p:85,  u:'u',  c:'Del colmado', foto:''},
-];
+let PRODUCTOS = [];
 
 // ====== CloudVery: almacén de las fotos ======
 // OJO: esta clave la puede ver cualquiera que abra la página.
@@ -233,22 +192,14 @@ const fotosDe = (lista, id) => (lista || [])
   .filter(f => f.id && f.n.startsWith(nombreBase(id)))
   .sort((a, b) => b.n.localeCompare(a.n)); // la más nueva primero
 
-// Reduce la foto antes de subirla para que la página cargue rápido
-async function achicar(file, nombre) {
-  const img = await createImageBitmap(file);
-  const k = Math.min(1, 900 / Math.max(img.width, img.height));
-  const cv = document.createElement('canvas');
-  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-  const g = cv.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(img, 0, 0, cv.width, cv.height);
-  const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
-  return new File([blob], nombre, { type: 'image/jpeg' });
-}
+const catalogos = l => (l || [])
+  .map(f => ({ id: f.id || f.fileId, n: f.filename || f.name || f.originalName || '' }))
+  .filter(f => f.id && f.n.startsWith('colmado__catalogo__'))
+  .sort((a, b) => b.n.localeCompare(a.n));
 
 // ====== Cálculos ======
 const $=id=>document.getElementById(id);
-const porId=Object.fromEntries(PRODUCTOS.map(p=>[p.id,p]));
+let porId={};
 const cent=n=>Math.round(n*100)/100;
 const rd=n=>'RD$'+cent(n).toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(cent(n))?0:2,maximumFractionDigits:2});
 function cantidad(p,q){
@@ -259,141 +210,86 @@ function cantidad(p,q){
 }
 
 let carrito={};
-try{const g=JSON.parse(localStorage.getItem('carrito')||'{}');for(const id in g)if(porId[id]&&g[id].q>0&&g[id].t>0)carrito[id]={q:g[id].q,t:g[id].t}}catch(e){}
+function leerCarrito(){try{const g=JSON.parse(localStorage.getItem('carrito')||'{}');for(const id in g)if(porId[id]&&g[id].q>0&&g[id].t>0)carrito[id]={q:g[id].q,t:g[id].t}}catch(e){}}
 const guardar=()=>{try{localStorage.setItem('carrito',JSON.stringify(carrito))}catch(e){}};
 
-// ====== Productos ======
-$('nombre').textContent=NOMBRE;
-const tarjetas=PRODUCTOS.map(p=>{
-  const lb=p.u==='lb', el=document.createElement('article'); el.className='prod'; el.hidden=true;
-  el.innerHTML=`<div class="foto"><img alt="${p.n}" hidden><span class="precio">${rd(p.p)} ${lb?'la libra':'c/u'}</span></div>
-  <div class="info"><h2>${p.n}</h2>
-  ${lb?`<div class="chips">${[[.25,'¼'],[.5,'½'],[1,'1'],[2,'2']].map(([q,t])=>`<button type="button" data-q="${q}" aria-label="${t} libra">${t}</button>`).join('')}</div>`:''}
-  <div class="paso"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Más">+</button></div>
-  ${lb?`<label class="pesos" style="flex-direction:row">o RD$<input id="pesos-${p.id}" inputmode="numeric" placeholder="por pesos" aria-label="Pedir ${p.n} por pesos"></label>`:''}
-  <div class="subtotal" aria-live="polite"></div>
-  <button type="button" class="agregar">Echar al carrito</button></div>`;
-  if(p.foto)ponerFoto(p,el,p.foto);
-  let q=1,t=p.p,aviso;
-  const inp=el.querySelector('.pesos input'), btn=el.querySelector('.agregar');
-  const pintar=()=>{
-    el.querySelector('output').textContent=q>0?cantidad(p,q).replace(/ unidad(es)?$/,' und.').replace('aprox.','≈'):'0';
-    el.querySelector('.subtotal').textContent=rd(t);
-    el.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',!inp.value&&+b.dataset.q===q));
-    btn.disabled=!(t>0);
-  };
-  const poner=n=>{q=n;t=cent(n*p.p);if(inp)inp.value='';pintar()};
-  el.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b)return;
-    if(b.dataset.q)poner(+b.dataset.q);
-    else if(b.dataset.d){const paso=lb?.25:1;const base=lb?(+b.dataset.d>0?Math.floor(q*4+1e-6):Math.ceil(q*4-1e-6))/4:q;poner(Math.min(100,Math.max(paso,base+ +b.dataset.d*paso)))}
-    else{
-      const l=carrito[p.id]||{q:0,t:0};carrito[p.id]={q:l.q+q,t:cent(l.t+t)};
-      guardar();pintarCarrito();
-      b.textContent='Agregado ✓';b.classList.add('ok');clearTimeout(aviso);
-      aviso=setTimeout(()=>{b.textContent='Echar al carrito';b.classList.remove('ok')},1100);
-    }
-  });
-  if(inp)inp.addEventListener('input',()=>{
-    inp.value=inp.value.replace(/\D/g,'').slice(0,5);
-    if(!inp.value){poner(1);return}
-    t=+inp.value;q=t/p.p;pintar();
-  });
-  pintar(); $('grid').appendChild(el); return {p,el};
-});
-
-// ====== Panel del dueño: todos los productos ======
-const filas={};
-PRODUCTOS.forEach(p=>{
-  const li=document.createElement('li');
-  li.innerHTML=`<div class="mini"><img alt="" hidden></div>
-    <div><b>${p.n}</b><div class="est no">Sin foto · no sale en la tienda</div></div>
-    <label class="btnfoto"><span>Subir foto</span><input type="file" accept="image/*" aria-label="Subir foto de ${p.n}"></label>`;
-  $('duenoLista').appendChild(li);
-  filas[p.id]={img:li.querySelector('img'),est:li.querySelector('.est'),txt:li.querySelector('.btnfoto span')};
-  li.querySelector('input').addEventListener('change',e=>subirFoto(p,tarjetas.find(t=>t.p===p).el,e.target));
-});
-const contar=()=>{$('duenoCuenta').textContent='('+PRODUCTOS.filter(p=>p.tiene).length+'/'+PRODUCTOS.length+' con foto)'};
-contar();
-$('duenoTab').onclick=()=>{const a=$('duenoPanel').classList.toggle('abierto');$('duenoTab').setAttribute('aria-expanded',a)};
-let cargado=false;
-
-// ====== Fotos ======
-// Pone la foto cuando termina de cargar; solo entonces el producto sale en la tienda
-function ponerFoto(p, el, url) {
-  return new Promise(ok => {
-    const t = new Image();
-    t.onload = () => {
-      const img = el.querySelector('.foto img');
-      img.src = url; img.hidden = false; el.querySelector('.foto').classList.add('con');
-      const f = filas[p.id];
-      f.img.src = url; f.img.hidden = false; f.txt.textContent = 'Cambiar foto';
-      f.est.textContent = 'Con foto · sale en la tienda'; f.est.className = 'est si';
-      p.tiene = true; contar(); filtrar(); ok(true);
+// ====== Productos (vienen del catálogo de admin.html) ======
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let tarjetas=[], cat='Todo', cargado=false;
+const limpio=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function construir(){
+  $('nombre').textContent=NOMBRE;
+  $('grid').innerHTML='';
+  tarjetas=PRODUCTOS.map(p=>{
+    const lb=p.u==='lb', of=p.pe<p.p, el=document.createElement('article'); el.className='prod';
+    const controles=p.agotado?'<p class="vacio"><b>Agotado por ahora</b></p>':`
+    ${lb?`<div class="chips">${[[.25,'¼'],[.5,'½'],[1,'1'],[2,'2']].map(([q,t])=>`<button type="button" data-q="${q}" aria-label="${t} libra">${t}</button>`).join('')}</div>`:''}
+    <div class="paso"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Más">+</button></div>
+    ${lb?`<label class="pesos" style="flex-direction:row">o RD$<input inputmode="numeric" placeholder="por pesos" aria-label="Pedir ${esc(p.n)} por pesos"></label>`:''}
+    <div class="subtotal" aria-live="polite"></div>
+    <button type="button" class="agregar">Echar al carrito</button>`;
+    el.innerHTML=`<div class="foto con"><img alt="${esc(p.n)}" src="${esc(p.url)}">${of?'<span class="etq">OFERTA</span>':''}<span class="precio">${rd(p.pe)} ${lb?'la libra':'c/u'}${of?` <s>${rd(p.p)}</s>`:''}</span></div>
+    <div class="info"><h2>${esc(p.n)}</h2>${controles}</div>`;
+    $('grid').appendChild(el);
+    if(p.agotado)return {p,el};
+    let q=1,t=p.pe,aviso;
+    const inp=el.querySelector('.pesos input'), btn=el.querySelector('.agregar');
+    const pintar=()=>{
+      el.querySelector('output').textContent=q>0?cantidad(p,q).replace(/ unidad(es)?$/,' und.').replace('aprox.','≈'):'0';
+      el.querySelector('.subtotal').textContent=rd(t);
+      el.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',!inp.value&&+b.dataset.q===q));
+      btn.disabled=!(t>0);
     };
-    t.onerror = () => ok(false);
-    t.src = url;
+    const poner=n=>{q=n;t=cent(n*p.pe);if(inp)inp.value='';pintar()};
+    el.addEventListener('click',e=>{
+      const b=e.target.closest('button'); if(!b)return;
+      if(b.dataset.q)poner(+b.dataset.q);
+      else if(b.dataset.d){const paso=lb?.25:1;const base=lb?(+b.dataset.d>0?Math.floor(q*4+1e-6):Math.ceil(q*4-1e-6))/4:q;poner(Math.min(100,Math.max(paso,base+ +b.dataset.d*paso)))}
+      else{
+        const l=carrito[p.id]||{q:0,t:0};carrito[p.id]={q:l.q+q,t:cent(l.t+t)};
+        guardar();pintarCarrito();
+        b.textContent='Agregado ✓';b.classList.add('ok');clearTimeout(aviso);
+        aviso=setTimeout(()=>{b.textContent='Echar al carrito';b.classList.remove('ok')},1100);
+      }
+    });
+    if(inp)inp.addEventListener('input',()=>{
+      inp.value=inp.value.replace(/\D/g,'').slice(0,5);
+      if(!inp.value){poner(1);return}
+      t=+inp.value;q=t/p.pe;pintar();
+    });
+    pintar(); return {p,el};
+  });
+  $('cats').innerHTML='';
+  ['Todo',...(PRODUCTOS.some(p=>p.pe<p.p)?['Ofertas']:[]),...new Set(PRODUCTOS.map(p=>p.c).filter(Boolean))].forEach(c=>{
+    const b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',c===cat);
+    b.onclick=()=>{cat=c;[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',x===b));filtrar()};
+    $('cats').appendChild(b);
   });
 }
-async function cargarFotos() {
-  try {
-    const lista = await CloudVery.listar();
-    await Promise.all(tarjetas.map(async ({ p, el }) => {
-      for (const f of fotosDe(lista, p.id)) {
-        try { const url = await CloudVery.ver(f.id); if (url && await ponerFoto(p, el, url)) return; } catch (e) {}
-      }
-    }));
-  } catch (error) {
-    $('cvEstado').textContent = 'No se pudieron cargar las fotos: ' + error.message;
-  }
-  cargado = true; filtrar();
-}
-async function subirFoto(p, el, campo) {
-  const file = campo.files[0];
-  if (!file) return;
-  const texto = campo.parentElement.querySelector('span'), estado = $('cvEstado');
-  campo.disabled = true; texto.textContent = 'Subiendo...'; estado.textContent = '';
-  try {
-    const foto = await achicar(file, nombreBase(p.id) + Date.now() + '.jpg');
-    const nuevo = await CloudVery.subir(foto);
-    await ponerFoto(p, el, URL.createObjectURL(foto));
-    texto.textContent = 'Cambiar foto';
-    estado.textContent = 'Foto de ' + p.n + ' guardada.';
-    // Borra las fotos anteriores de este mismo producto
-    try {
-      for (const f of fotosDe(await CloudVery.listar(), p.id)) if (f.id !== nuevo) await CloudVery.borrar(f.id);
-    } catch (e) {}
-  } catch (error) {
-    texto.textContent = 'Subir foto';
-    estado.textContent = 'Error al subir la foto de ' + p.n + ': ' + error.message;
-  }
-  campo.disabled = false; campo.value = '';
-}
-// Los botones para subir fotos salen al abrir la página con #dueno al final
-const modoDueno = () => { const on = location.hash === '#dueno'; document.body.classList.toggle('dueno', on); if (!on) $('duenoPanel').classList.remove('abierto'); };
-addEventListener('hashchange', modoDueno);
-modoDueno();
-cargarFotos();
-
-// ====== Filtros ======
-let cat='Todo';
-const limpio=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function filtrar(){
-  const hay=PRODUCTOS.some(p=>p.tiene);
-  if(cat!=='Todo'&&!PRODUCTOS.some(p=>p.tiene&&p.c===cat)){cat='Todo';[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',x.textContent==='Todo'))}
-  $('filtros').hidden=!hay;
-  [...$('cats').children].forEach(x=>{x.hidden=x.textContent!=='Todo'&&!PRODUCTOS.some(p=>p.tiene&&p.c===x.textContent)});
   const b=limpio($('buscar').value.trim());let n=0;
-  tarjetas.forEach(({p,el})=>{el.hidden=!(p.tiene&&(cat==='Todo'||p.c===cat)&&limpio(p.n).includes(b));if(!el.hidden)n++});
+  tarjetas.forEach(({p,el})=>{el.hidden=!((cat==='Todo'||(cat==='Ofertas'?p.pe<p.p:p.c===cat))&&limpio(p.n).includes(b));if(!el.hidden)n++});
+  $('filtros').hidden=!PRODUCTOS.length;
   $('nada').textContent='No encontramos ese producto. Prueba con otro nombre.';
-  $('nada').hidden=!(hay&&n===0&&cargado);
+  $('nada').hidden=!(cargado&&PRODUCTOS.length&&n===0);
 }
-['Todo',...new Set(PRODUCTOS.map(p=>p.c))].forEach(c=>{
-  const b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',c===cat);
-  b.onclick=()=>{cat=c;[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',x===b));filtrar()};
-  $('cats').appendChild(b);
-});
 $('buscar').addEventListener('input',filtrar);
+async function cargarTienda(){
+  try{
+    const lista=await CloudVery.listar(), c=catalogos(lista);
+    if(c.length){
+      const prods=(await (await fetch(await CloudVery.ver(c[0].id))).json()).productos||[];
+      await Promise.all(prods.map(async p=>{
+        for(const f of fotosDe(lista,p.id)){try{const u=await CloudVery.ver(f.id);if(u){p.url=u;return}}catch(e){}}
+      }));
+      PRODUCTOS=prods.filter(p=>p.url).map(p=>({...p,pe:(p.oferta>0&&p.oferta<p.p)?p.oferta:p.p}))
+        .sort((a,b)=>(b.pe<b.p)-(a.pe<a.p));
+      porId=Object.fromEntries(PRODUCTOS.map(p=>[p.id,p]));
+      construir();leerCarrito();pintarCarrito();
+    }
+  }catch(e){$('nada').textContent='No se pudo cargar la tienda. Recarga la página.';$('nada').hidden=false;return}
+  cargado=true;filtrar();
+}
 
 // ====== Carrito y pedido ======
 const total=()=>cent(Object.values(carrito).reduce((a,l)=>a+l.t,0));
@@ -403,7 +299,7 @@ function mensaje(){
   if(dom)m.push('*Dirección:* '+v('direccion'));
   m.push('','*Productos:*');
   Object.entries(carrito).forEach(([id,l],i)=>{const p=porId[id];
-    m.push(`${i+1}. *${p.n}*`,`    ${cantidad(p,l.q)} (${rd(p.p)} ${p.u==='lb'?'la libra':'c/u'}) = *${rd(l.t)}*`)});
+    m.push(`${i+1}. *${p.n}*`,`    ${cantidad(p,l.q)} (${rd(p.pe)} ${p.u==='lb'?'la libra':'c/u'}) = *${rd(l.t)}*`)});
   m.push('','*TOTAL: '+rd(total())+'*','','*Pago:* '+$('pago').value);
   const con=+v('con').replace(/[^\d.]/g,'');
   if($('pago').value==='Efectivo'&&con>0)m.push('*Paga con:* '+rd(con),'*Devuelta:* '+rd(con-total()));
@@ -432,7 +328,7 @@ $('lineas').addEventListener('click',e=>{
   const id=b.closest('li').dataset.id,p=porId[id],l=carrito[id];
   if(b.dataset.d){
     const d=+b.dataset.d*(p.u==='lb'?.25:1),q=l.q+d;
-    if(q<=1e-6||l.t+d*p.p<=0.001)delete carrito[id];else carrito[id]={q,t:cent(l.t+d*p.p)};
+    if(q<=1e-6||l.t+d*p.pe<=0.001)delete carrito[id];else carrito[id]={q,t:cent(l.t+d*p.pe)};
   }else delete carrito[id];
   guardar();pintarCarrito();
 });
@@ -463,6 +359,7 @@ $('copiar').onclick=()=>{
   try{navigator.clipboard.writeText($('texto').value).then(()=>$('copiar').textContent='Copiado ✓',sel)}catch(e){sel()}
 };
 pintarCarrito();
+cargarTienda();
 </script>
 
 </body>
