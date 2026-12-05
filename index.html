@@ -60,9 +60,12 @@ const CloudVery = (() => {
   }
   return {
     async huella(file) {
-      if (!crypto.subtle) return undefined;
-      const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-      return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+      // En el móvil leer un video grande entero en memoria falla: se omite la huella
+      if (!crypto.subtle || file.size > 50 * 1024 * 1024) return undefined;
+      try {
+        const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch { return undefined; }
     },
     async subir(file) {
       const s = await pedir(BASE + '/files', {
@@ -109,7 +112,9 @@ async function enviar(file) {
     estado('');
     mostrar(link, file.type.startsWith('video'));
   } catch (e) {
-    estado('Error: ' + e.message, true);
+    estado(e.name === 'NotReadableError'
+      ? 'El teléfono no pudo leer el archivo. Elige uno guardado en el almacenamiento del teléfono (no en la nube) y prueba otra vez.'
+      : 'Error: ' + e.message, true);
   }
 }
 
