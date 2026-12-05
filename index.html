@@ -17,8 +17,11 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
   #drop { border:2px dashed var(--line); border-radius:12px; padding:36px 16px; text-align:center; cursor:pointer; color:var(--muted); }
   #drop.over { border-color:var(--accent); color:var(--accent); }
-  #estado { margin-top:14px; color:var(--muted); display:none; }
+  #estado { margin-top:14px; color:var(--muted); display:none; line-height:1.5; }
   #estado.error { color:#dc2626; }
+  #estado a { color:inherit; }
+  #barra { display:none; height:8px; border-radius:99px; background:var(--line); margin-top:10px; overflow:hidden; }
+  #barra i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
   #result { display:none; margin-top:20px; }
   label { font-size:.85rem; color:var(--muted); display:block; margin:14px 0 6px; }
   .row { display:flex; gap:8px; }
@@ -27,6 +30,7 @@
   button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 14px; font:inherit; cursor:pointer; white-space:nowrap; }
   #preview { margin-top:16px; }
   #preview img, #preview video { max-width:100%; border-radius:12px; }
+  #avisoPrev { color:#dc2626; font-size:.9rem; margin-top:8px; }
 </style>
 </head>
 <body>
@@ -34,57 +38,92 @@
   <h1>Sube tu video o foto</h1>
   <p class="sub">Obtén un enlace permanente para usarlo en tu web.</p>
   <div class="card">
-    <div id="drop">Toca aquí o arrastra un archivo<br><small>Fotos y videos</small></div>
-    <input type="file" id="cvArchivo" accept="video/*,image/*" hidden>
+    <div id="drop">Toca aquí o arrastra un archivo<br><small>Fotos (JPG, PNG, WEBP, GIF) y videos</small></div>
+    <input type="file" id="cvArchivo" accept="video/*,image/jpeg,image/png,image/webp,image/gif,image/avif" hidden>
     <div id="estado"></div>
+    <div id="barra"><i></i></div>
     <div id="result">
-      <label>Enlace permanente</label>
+      <label>Enlace directo (úsalo en tu web)</label>
       <div class="row"><input id="url" readonly><button data-copy="url">Copiar</button></div>
       <label>Código para pegar en tu web</label>
       <div class="row"><textarea id="code" readonly></textarea><button data-copy="code">Copiar</button></div>
+      <label>Enlace para compartir (abre una página de vista previa)</label>
+      <div class="row"><input id="share" readonly><button data-copy="share">Copiar</button></div>
       <div id="preview"></div>
+      <div id="avisoPrev"></div>
     </div>
   </div>
 </main>
 
 <script>
 /* ===== CloudVery (almacenamiento) ===== */
-const CloudVery = (() => {
-  const BASE = 'https://cloudvery.vercel.app/api';
-  const auth = { Authorization: 'Bearer cv_live_rgmaxBTBxCa28Z8FONgBX72qKrKLKq76a1OcxXxlpiY' };
-  async function pedir(url, opciones = { headers: auth }) {
-    const r = await fetch(url, opciones);
-    const t = await r.text();
-    if (!r.ok) throw new Error(r.status + ' ' + t);
-    try { return JSON.parse(t); } catch { return {}; }
+const SITIO = 'https://cloudvery.vercel.app';
+const BASE = SITIO + '/api';
+const SECRET = 'cv_live_rgmaxBTBxCa28Z8FONgBX72qKrKLKq76a1OcxXxlpiY';   // API SECRET: Panel de CloudVery → Mi API → Ver API
+const auth = { Authorization: 'Bearer ' + SECRET };
+
+// Error de CloudVery con el paso en el que ocurrió y el código HTTP (0 = sin conexión)
+class ApiError extends Error {
+  constructor(paso, status, texto) {
+    let msg = '';
+    try { msg = JSON.parse(texto).error || ''; } catch { msg = String(texto || '').slice(0, 200); }
+    super(msg);
+    this.paso = paso; this.status = status;
   }
-  return {
-    async huella(file) {
-      // En el móvil leer un video grande entero en memoria falla: se omite la huella
-      if (!crypto.subtle || file.size > 50 * 1024 * 1024) return undefined;
-      try {
-        const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-        return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
-      } catch { return undefined; }
-    },
-    async subir(file) {
-      const s = await pedir(BASE + '/files', {
-        method: 'POST',
-        headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: file.name, contentType: file.type || 'application/octet-stream', sizeBytes: file.size, sha256: await this.huella(file) })
-      });
-      if (s.deduplicated) return s.fileId;
-      await pedir(s.uploadUrl, { method: s.method, headers: s.headers, body: file });
-      const fin = await pedir(BASE + '/files/' + s.fileId + '/complete', { method: 'POST', headers: auth });
-      return fin.fileId || s.fileId;
-    },
-    link: async (id) => (await pedir(BASE + '/links', {
+}
+
+async function pedir(paso, url, opciones = { headers: auth }) {
+  let r;
+  try { r = await fetch(url, opciones); } catch { throw new ApiError(paso, 0, ''); }
+  const t = await r.text();
+  if (!r.ok) throw new ApiError(paso, r.status, t);
+  try { return JSON.parse(t); } catch { return {}; }
+}
+
+// Envía el archivo al almacenamiento mostrando el progreso
+function enviarArchivo(s, file, progreso) {
+  return new Promise((ok, fallo) => {
+    const x = new XMLHttpRequest();
+    x.open(s.method || 'PUT', s.uploadUrl);
+    for (const [k, v] of Object.entries(s.headers || {})) x.setRequestHeader(k, v);
+    x.upload.onprogress = e => e.lengthComputable && progreso(Math.round(e.loaded / e.total * 100));
+    x.onload = () => (x.status >= 200 && x.status < 300) ? ok() : fallo(new ApiError('enviar', x.status, x.responseText));
+    x.onerror = () => fallo(new ApiError('enviar', 0, ''));
+    x.send(file);
+  });
+}
+
+// Huella SHA-256: si ya subiste este mismo archivo, no se guarda otra copia.
+async function huella(file) {
+  // En el móvil leer un video grande entero en memoria falla: se omite la huella
+  if (!crypto.subtle || file.size > 50 * 1024 * 1024) return undefined;
+  try {
+    const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch { return undefined; }
+}
+
+const CloudVery = {
+  async subir(file, tipo, progreso) {
+    const s = await pedir('pedir', BASE + '/files', {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: file.name, contentType: tipo, sizeBytes: file.size, sha256: await huella(file) })
+    });
+    if (s.deduplicated) return s.fileId;           // ya estaba guardado
+    await enviarArchivo(s, file, progreso);
+    const fin = await pedir('confirmar', BASE + '/files/' + s.fileId + '/complete', { method: 'POST', headers: auth });
+    return fin.fileId || s.fileId;
+  },
+  async link(id) {
+    const r = await pedir('enlace', BASE + '/links', {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ fileId: id })
-    })).link
-  };
-})();
+    });
+    return r.link;
+  }
+};
 
 /* ===== Interfaz ===== */
 const $ = id => document.getElementById(id);
@@ -99,39 +138,85 @@ function estado(msg, error) {
   const el = $('estado');
   el.textContent = msg; el.className = error ? 'error' : '';
   el.style.display = msg ? 'block' : 'none';
+  if (error) el.insertAdjacentHTML('beforeend', ' <a href="' + SITIO + '/estado.html" target="_blank" rel="noopener">Ver estado de CloudVery</a>');
+}
+function progreso(p) {
+  const b = $('barra');
+  b.style.display = p == null ? 'none' : 'block';
+  if (p != null) b.firstElementChild.style.width = p + '%';
+}
+
+// Formatos que una página web puede mostrar
+const EXT = { mp4:'video/mp4', mov:'video/quicktime', webm:'video/webm', m4v:'video/mp4', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', avif:'image/avif' };
+function tipoDe(file) {
+  if (file.type) return file.type;
+  return EXT[(file.name.split('.').pop() || '').toLowerCase()] || '';
+}
+function revisar(file, tipo) {
+  if (!file.size) return 'El archivo está vacío. Elige otro.';
+  if (/^image\/(heic|heif)$/.test(tipo)) return 'Las fotos HEIC (iPhone) no se pueden mostrar en una web. Qué hacer: en el iPhone ve a Ajustes → Cámara → Formatos → "Más compatible", o convierte la foto a JPG.';
+  if (/^video\//.test(tipo) || /^image\/(jpeg|png|webp|gif|avif)$/.test(tipo)) return '';
+  return 'Ese formato no se puede mostrar en una web. Qué hacer: usa fotos JPG, PNG, WEBP o GIF, o videos MP4, MOV o WEBM.';
+}
+
+// Convierte cualquier fallo en un mensaje claro con lo que hay que hacer
+function explicar(e) {
+  if (e && e.name === 'NotReadableError') return 'El teléfono no pudo leer el archivo. Qué hacer: elige uno guardado en el almacenamiento del teléfono (no en la nube) y prueba otra vez.';
+  if (e instanceof ApiError) {
+    if (e.status === 0) return e.paso === 'enviar'
+      ? 'Se cortó la conexión mientras se enviaba el archivo. Qué hacer: revisa tu internet y vuelve a intentarlo.'
+      : 'No se pudo conectar con CloudVery. Qué hacer: revisa tu internet. Si sí tienes, es posible que el servidor tenga un problema: mira el estado abajo.';
+    if (e.status === 401) return 'La clave de la API no es válida o fue eliminada. Qué hacer: entra a ' + SITIO.replace('https://', '') + ' → Mi API → Ver API, copia el API SECRET y pégalo en esta página en la línea que dice SECRET.';
+    if (e.paso === 'enviar') return 'El almacenamiento rechazó el archivo (código ' + e.status + '). Qué hacer: vuelve a intentarlo; si se repite, revisa el estado de CloudVery.';
+    const m = e.message || 'Error del servidor';
+    return /Qué hacer/.test(m) ? m : m + ' (paso: ' + e.paso + ', código ' + e.status + ')';
+  }
+  return 'Error inesperado: ' + (e && e.message ? e.message : e);
 }
 
 async function enviar(file) {
-  if (!/^(image|video)\//.test(file.type)) return estado('Solo se permiten fotos o videos.', true);
+  const tipo = tipoDe(file);
+  const problema = revisar(file, tipo);
+  if (problema) return estado(problema, true);
   $('result').style.display = 'none';
   estado('Subiendo... no cierres la página.');
+  progreso(0);
   try {
-    const id = await CloudVery.subir(file);
-    estado('Creando enlace...');
+    const id = await CloudVery.subir(file, tipo, p => { estado('Subiendo... ' + p + '% — no cierres la página.'); progreso(p); });
+    estado('Creando enlace...'); progreso(null);
     const link = await CloudVery.link(id);
+    if (!link) throw new Error('CloudVery no devolvió el enlace.');
     estado('');
-    mostrar(link, file.type.startsWith('video'));
+    mostrar(link, tipo.startsWith('video'));
   } catch (e) {
-    estado(e.name === 'NotReadableError'
-      ? 'El teléfono no pudo leer el archivo. Elige uno guardado en el almacenamiento del teléfono (no en la nube) y prueba otra vez.'
-      : 'Error: ' + e.message, true);
+    progreso(null);
+    estado(explicar(e), true);
+  } finally {
+    input.value = '';
   }
 }
 
 function mostrar(link, esVideo) {
-  $('url').value = link;
+  const directo = link.replace(/\/+$/, '') + '/preview';   // enlace que sirve el archivo tal cual
+  $('url').value = directo;
+  $('share').value = link;
   $('code').value = esVideo
-    ? `<video src="${link}" controls playsinline style="max-width:100%"></video>`
-    : `<img src="${link}" alt="" style="max-width:100%">`;
-  $('preview').innerHTML = esVideo
-    ? `<video src="${link}" controls playsinline></video>`
-    : `<img src="${link}" alt="">`;
+    ? `<video src="${directo}" controls playsinline style="max-width:100%"></video>`
+    : `<img src="${directo}" alt="" style="max-width:100%">`;
+  $('avisoPrev').textContent = '';
+  const p = $('preview');
+  p.innerHTML = esVideo ? '<video controls playsinline></video>' : '<img alt="">';
+  const m = p.firstElementChild;
+  m.onerror = () => { $('avisoPrev').textContent = 'La vista previa no cargó. Puede ser un formato que este navegador no reproduce (por ejemplo, un video MOV en Chrome). El archivo sí quedó guardado.'; };
+  m.src = directo;
   $('result').style.display = 'block';
 }
 
-document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
-  const el = $(b.dataset.copy); el.select();
-  navigator.clipboard.writeText(el.value).then(() => { b.textContent = '¡Copiado!'; setTimeout(() => b.textContent = 'Copiar', 1500); });
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+  const el = $(b.dataset.copy);
+  try { await navigator.clipboard.writeText(el.value); }
+  catch { el.select(); document.execCommand('copy'); }
+  b.textContent = '¡Copiado!'; setTimeout(() => b.textContent = 'Copiar', 1500);
 });
 </script>
 </body>
