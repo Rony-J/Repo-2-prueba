@@ -6,24 +6,21 @@
 <title>Bóveda APK</title>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <!--
-  PARA QUE TODOS VEAN TUS APK (Supabase, gratis)
-  1) Crea un proyecto en supabase.com
-  2) Authentication > Users > Add user (tu correo y contraseña de admin)
-  3) SQL Editor: pega esto, cambiando TU_CORREO, y ejecuta:
+  CONFIGURAR UNA SOLA VEZ (consola de Firebase, proyecto descarga-d1277)
+  1) Authentication > Método de acceso: activa "Correo/contraseña".
+  2) Authentication > Usuarios > Agregar usuario: tu correo y contraseña.
+  3) Firestore Database > Crear. En "Reglas" pega esto (cambia TU_CORREO) y publica:
 
-  create table apps(id uuid primary key default gen_random_uuid(), name text not null,
-    version text, info text, icon text, url text not null, path text, size text,
-    level int default 1, created_at timestamptz default now());
-  alter table apps enable row level security;
-  create policy ver on apps for select using (true);
-  create policy admin on apps for all using (auth.jwt()->>'email'='TU_CORREO')
-    with check (auth.jwt()->>'email'='TU_CORREO');
-  insert into storage.buckets(id,name,public) values('apks','apks',true);
-  create policy subir on storage.objects for all
-    using (bucket_id='apks' and auth.jwt()->>'email'='TU_CORREO')
-    with check (bucket_id='apks' and auth.jwt()->>'email'='TU_CORREO');
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{db}/documents {
+      function admin() {
+        return request.auth != null && request.auth.token.email == 'TU_CORREO';
+      }
+      match /apps/{id} { allow read: if true; allow write: if admin(); }
+    }
+  }
 
-  4) Project Settings > API: copia la URL y la clave "anon" abajo en CONFIG.
 -->
 <style>
 :root{color-scheme:dark;--bg:#120e2e;--card:#1e1849;--line:#352c75;--tx:#f2f0ff;--mut:#a9a2d6;--gold:#ffb81f;--ok:#3ee6a8;--bad:#ff6b81}
@@ -86,16 +83,18 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
   <div class="top"><h2>Panel</h2><button class="ghost" data-close>Cerrar</button></div>
   <p class="msg" id="mode"></p>
   <div id="login">
-    <input id="email" type="email" placeholder="Correo de admin">
+    <input id="email" type="email" placeholder="Correo de admin" autocomplete="username">
     <input id="pass" type="password" placeholder="Contraseña">
     <button id="enter">Entrar</button>
   </div>
   <div id="panel" hidden>
+    <button class="ghost" id="logout">Cerrar sesión</button>
+    <p></p>
     <input id="fName" placeholder="Nombre de la app">
     <input id="fVer" placeholder="Versión (ej. 1.0)">
     <textarea id="fInfo" rows="2" placeholder="Descripción corta"></textarea>
     <label>Icono (opcional)<input id="fIcon" type="file" accept="image/*"></label>
-    <label>Archivo APK<input id="fApk" type="file" accept=".apk"></label>
+    <label>Archivo APK (máximo 25 MB)<input id="fApk" type="file" accept=".apk"></label>
     <input id="fUrl" type="url" placeholder="O pega un enlace https al APK">
     <select id="fLevel" aria-label="Dificultad"><option value="1">Dificultad normal</option><option value="2">Difícil (doble)</option><option value="3">Extremo (triple)</option></select>
     <button id="publish">Publicar app</button>
@@ -104,24 +103,52 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
   <p class="msg" id="aMsg" role="status"></p>
 </dialog>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script>
-const CONFIG={url:"",key:""}; // pega aquí tu URL y clave anon
+firebase.initializeApp({
+  apiKey:"AIzaSyDXWA2OX8t1ltZTtyIK5MIMfh5cazOnKkQ",
+  authDomain:"descarga-d1277.firebaseapp.com",
+  projectId:"descarga-d1277",
+  storageBucket:"descarga-d1277.firebasestorage.app",
+  messagingSenderId:"1029805726767",
+  appId:"1:1029805726767:web:c7cd1da285dbe1a52fbada"
+});
+const auth=firebase.auth(),db=firebase.firestore();
+const BASE="https://cloudvery.vercel.app/api/v1";
+const SECRET="cv_live_8C0msXnIVMv9x5OJJS3IqDJfeNy2DZZ2xsewUbUTakw"; // visible para quien vea el código de la web
 const $=s=>document.querySelector(s);
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
-const sb=CONFIG.url&&window.supabase?supabase.createClient(CONFIG.url,CONFIG.key):null;
 let apps=[];
-
-/* Almacenamiento local (modo prueba) */
-const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open("boveda",1);r.onupgradeneeded=()=>r.result.createObjectStore("apps",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-async function tx(mode,fn){const db=await idb();return new Promise((ok,no)=>{const t=db.transaction("apps",mode),r=fn(t.objectStore("apps"));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
 
 async function load(){
   try{
-    if(sb){const{data,error}=await sb.from("apps").select("*").order("created_at",{ascending:false});if(error)throw error;apps=data}
-    else apps=(await tx("readonly",s=>s.getAll())).reverse();
-  }catch(e){$("#grid").textContent="No se pudieron cargar las apps. Recarga la página.";return}
+    const q=await db.collection("apps").orderBy("created","desc").get();
+    apps=q.docs.map(d=>({...d.data(),id:d.id}));
+  }catch(e){$("#grid").textContent="No se pudieron cargar las apps. Revisa las reglas de Firestore.";return}
   render();
+}
+
+/* CloudVery */
+async function llamar(op,datos){
+  const r=await fetch(BASE+"/"+op,{method:"POST",headers:{Authorization:"Bearer "+SECRET,"Content-Type":"application/json"},body:JSON.stringify(datos||{})});
+  const t=await r.text();let j={};try{j=JSON.parse(t)}catch{}
+  if(!r.ok)throw new Error(op+": "+(j.error||t));
+  return j;
+}
+async function subir(file,filename){
+  const h=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+  const s=await llamar("uploads.create",{filename,contentType:"application/vnd.android.package-archive",sizeBytes:file.size,
+    sha256:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("")});
+  let fin=s;
+  if(!s.deduplicated){
+    const put=await fetch(s.uploadUrl,{method:s.method,headers:s.headers,body:file});
+    if(!put.ok)throw new Error("Enviar archivo: "+put.status);
+    fin=await llamar("uploads.complete",{id:s.fileId});
+  }
+  if(!fin.direct)fin={...fin,...await llamar("links.create",{id:fin.fileId||fin.id})};
+  return{fileId:fin.fileId||fin.id||s.fileId,direct:fin.direct};
 }
 const icon=a=>a.icon?el("img",{className:"ico",src:a.icon,alt:""}):el("div",{className:"ico",textContent:a.name[0].toUpperCase()});
 function render(){
@@ -190,57 +217,40 @@ function step(app,i){
     el("button",{textContent:i<4?"Siguiente paso":"Abrir la bóveda",onclick:()=>step(app,i+1)}))});
 }
 function download(app){
-  const href=app.blob?URL.createObjectURL(app.blob):app.url;
-  el("a",{href,download:app.name+".apk",rel:"noopener",target:app.blob?"":"_blank"}).click();
+  el("a",{href:app.url,download:app.name+".apk",rel:"noopener",target:"_blank"}).click();
 }
 
 /* Administrador */
-let logged=false;
 const say=t=>$("#aMsg").textContent=t;
-const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,"0")).join("");
-function openAdmin(){
-  $("#email").hidden=!sb;
-  $("#mode").textContent=sb?"":"Modo prueba: las apps solo se ven en este dispositivo. Conecta Supabase para publicarlas a todos.";
-  if(!sb&&!localStorage.getItem("bv_pass"))say("Primera vez: escribe la contraseña que quieras usar (mínimo 8).");
-  $("#admin").showModal();
-}
+function openAdmin(){$("#admin").showModal()}
+auth.onAuthStateChanged(u=>{$("#login").hidden=!!u;$("#panel").hidden=!u});
 $("#enter").onclick=async()=>{
-  const p=$("#pass").value;
-  try{
-    if(sb){const{error}=await sb.auth.signInWithPassword({email:$("#email").value,password:p});if(error)return say("Correo o contraseña incorrectos.")}
-    else{const saved=localStorage.getItem("bv_pass"),h=await hash(p);
-      if(!saved){if(p.length<8)return say("Usa al menos 8 caracteres.");localStorage.setItem("bv_pass",h)}
-      else if(saved!==h)return say("Contraseña incorrecta.")}
-    logged=true;$("#login").hidden=true;$("#panel").hidden=false;$("#pass").value="";say("");
-  }catch(e){say("No se pudo entrar. Abre la web con https e inténtalo de nuevo.")}
+  try{await auth.signInWithEmailAndPassword($("#email").value.trim(),$("#pass").value);$("#pass").value="";say("")}
+  catch(e){say("No se pudo entrar: "+e.code)}
 };
+$("#logout").onclick=()=>auth.signOut();
 const toIcon=async f=>{const img=await createImageBitmap(f),c=el("canvas",{width:160,height:160}),m=Math.min(img.width,img.height);
   c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,160,160);return c.toDataURL("image/webp",.85)};
 $("#publish").onclick=async e=>{
-  const name=$("#fName").value.trim(),file=$("#fApk").files[0],url=$("#fUrl").value.trim();
-  if(!logged)return;
+  const name=$("#fName").value.trim(),file=$("#fApk").files[0];let url=$("#fUrl").value.trim();
   if(!name||(!file&&!url.startsWith("https://")))return say("Falta el nombre y un APK o un enlace https.");
+  if(file&&file.size>25*1048576)return say("El APK pasa de 25 MB. Súbelo a otro sitio y pega el enlace.");
   e.target.disabled=true;say("Publicando…");
   try{
-    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value,url,size:file?(file.size/1048576).toFixed(1)+" MB":""};
+    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value,size:"",created:Date.now()};
     if($("#fIcon").files[0])a.icon=await toIcon($("#fIcon").files[0]);
-    if(sb){
-      if(file){a.path=crypto.randomUUID()+".apk";const up=await sb.storage.from("apks").upload(a.path,file,{contentType:"application/vnd.android.package-archive"});if(up.error)throw up.error;
-        a.url=sb.storage.from("apks").getPublicUrl(a.path,{download:name+".apk"}).data.publicUrl}
-      const{error}=await sb.from("apps").insert(a);if(error)throw error;
-    }else await tx("readwrite",s=>s.put({...a,id:Date.now(),blob:file||null}));
-    document.querySelectorAll("#panel input,#panel textarea").forEach(i=>i.value="");
+    if(file){const r=await subir(file,name+".apk");url=r.direct;a.fileId=r.fileId;a.size=(file.size/1048576).toFixed(1)+" MB"}
+    a.url=url;
+    await db.collection("apps").add(a);
+    ["#fName","#fVer","#fInfo","#fIcon","#fApk","#fUrl"].forEach(i=>$(i).value="");
     say("App publicada.");await load();
-  }catch(err){say("No se publicó: "+(err?.message||"sin espacio o sin permiso")+".")}
+  }catch(err){say("No se publicó: "+err.message)}
   e.target.disabled=false;
 };
 async function remove(a,btn){
   if(btn.textContent==="Borrar"){btn.textContent="¿Seguro? Toca otra vez";return}
-  try{
-    if(sb){const{error}=await sb.from("apps").delete().eq("id",a.id);if(error)throw error;if(a.path)await sb.storage.from("apks").remove([a.path])}
-    else await tx("readwrite",s=>s.delete(a.id));
-    say("App borrada.");await load();
-  }catch(e){say("No se pudo borrar. Inténtalo de nuevo.")}
+  try{await db.collection("apps").doc(a.id).delete();say("App quitada de la web.");await load()}
+  catch(e){say("No se pudo borrar: "+e.message)}
 }
 $("#adminBtn").onclick=openAdmin;
 $("#search").oninput=render;
