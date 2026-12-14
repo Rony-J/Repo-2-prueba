@@ -62,6 +62,27 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
 .row span{flex:1 1 100%;font-weight:800;overflow-wrap:anywhere}.row{flex-wrap:wrap;display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
 .msg{min-height:24px;color:var(--bad);margin-top:8px}
 #up{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;background:var(--card);border:2px solid var(--gold);border-radius:18px;padding:14px 16px}#up[hidden]{display:none}
+
+/* Tema RGB */
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+:root{color-scheme:dark;--bg:#07051a;--card:#110d2e;--line:#2b2460;--tx:#fff;--mut:#b9b3e8;--gold:#00e5ff;--ok:#39ff9c;--bad:#ff6b81;--rgb:#ff2d75,#ffb300,#39ff9c,#00e5ff,#7b5cff,#ff2d75}
+body{min-height:100vh;background:radial-gradient(circle at 0 0,#ff2d7540,transparent 45%),radial-gradient(circle at 100% 20%,#00e5ff33,transparent 45%),radial-gradient(circle at 40% 100%,#7b5cff45,transparent 55%),var(--bg);background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0 0 auto;height:4px;z-index:9;background:linear-gradient(90deg,var(--rgb));background-size:200%;animation:flow 4s linear infinite}
+h1,header span{background:linear-gradient(90deg,var(--rgb));background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 6s linear infinite}
+header span{-webkit-text-fill-color:transparent}
+button:not(.ghost):not(.pad button){background:linear-gradient(90deg,#00e5ff,#39ff9c,#ffb300,#ff6ad5,#00e5ff);background-size:250%;color:#08051c;animation:flow 5s linear infinite;box-shadow:0 0 22px #00e5ff55}
+.app,dialog,#up,.tile{border:2px solid transparent;background:linear-gradient(#110d2e,#110d2e) padding-box,conic-gradient(from var(--a),var(--rgb)) border-box;animation:spin 5s linear infinite}
+.app{box-shadow:0 10px 35px #7b5cff40;align-items:center;text-align:center}.app button{width:100%}
+.ico{width:88px;height:88px;border-radius:24px;box-shadow:0 0 26px #00e5ff66}
+.seals i.on,.bar b{background:linear-gradient(90deg,var(--rgb));box-shadow:0 0 14px #00e5ff}
+input:focus,textarea:focus,select:focus{border-color:#00e5ff;box-shadow:0 0 16px #00e5ff55;outline:0}
+.pad button.hit{background:#ffe45c;color:#000;box-shadow:0 0 20px #ffe45c}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:22px 0}
+.tile{border-radius:18px;padding:14px}.tile b{display:block;font:800 26px Unbounded,sans-serif}.tile span{color:var(--mut)}
+footer{text-align:center;color:var(--mut);padding:0 0 40px}
+@keyframes flow{to{background-position:250% 0}}
+@keyframes spin{to{--a:360deg}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important}}
 </style>
 </head>
 <body>
@@ -70,8 +91,10 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
   <h1>Cinco sellos guardan cada descarga</h1>
   <p class="sub">Elige una app, supera los 5 retos y la descarga es tuya.</p>
   <div class="seals"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+  <div class="tiles"><div class="tile"><b id="total">0</b><span>apps disponibles</span></div><div class="tile"><b>5</b><span>retos por descarga</span></div><div class="tile"><b>APK</b><span>para Android</span></div></div>
   <input id="search" type="search" placeholder="Buscar app" aria-label="Buscar app">
   <div class="grid" id="grid"></div>
+  <footer>Bóveda APK. Supera los sellos y descarga.</footer>
 </div>
 
 <div id="up" hidden><p id="upTxt" role="status"></p><div class="bar" id="upBar"><b></b></div><button class="ghost" id="upClose" hidden>Cerrar aviso</button></div>
@@ -160,20 +183,11 @@ async function subir(blob,filename,contentType,onSent){
   if(!fin.direct)fin={...fin,...await llamar("links.create",{id:fin.fileId||fin.id})};
   return{fileId:fin.fileId||fin.id||s.fileId,direct:fin.direct};
 }
-async function download(app,btn){
-  const name=app.name+".apk";
-  if(!app.parts){el("a",{href:app.url,download:name,rel:"noopener",target:"_blank"}).click();return}
-  btn.disabled=true;
-  try{
-    const blobs=[];
-    for(const[i,u]of app.parts.entries()){
-      btn.textContent=Math.round(i/app.parts.length*100)+"%";
-      const r=await fetch(u);if(!r.ok)throw new Error(r.status);blobs.push(await r.blob());
-    }
-    const href=URL.createObjectURL(new Blob(blobs,{type:"application/vnd.android.package-archive"}));
-    el("a",{href,download:name}).click();btn.textContent="Descargar otra vez";
-  }catch(e){btn.textContent="Falló. Toca para reintentar"}
-  btn.disabled=false;
+function download(app,btn){
+  const mine=app.parts||app.fileIds?.length||app.fileId;
+  el("a",{href:mine?"api/descargar?id="+app.id:app.url,rel:"noopener"}).click();
+  btn.textContent="Descargando…";btn.disabled=true;
+  setTimeout(()=>{btn.textContent="Descargar otra vez";btn.disabled=false},5000);
 }
 
 const icon=a=>a.icon?el("img",{className:"ico",src:a.icon,alt:""}):el("div",{className:"ico",textContent:a.name[0].toUpperCase()});
@@ -183,6 +197,7 @@ function render(){
     el("small",{textContent:[a.version&&"v"+a.version,a.size].filter(Boolean).join(" | ")}),el("small",{textContent:a.info||""}),
     el("button",{textContent:"Descargar",onclick:()=>openGate(a)}))));
   if(!found.length)$("#grid").textContent=apps.length?"No hay apps con ese nombre.":"Todavía no hay apps. Entra en Admin y publica la primera.";
+  $("#total").textContent=apps.filter(a=>!a.hidden).length;
   $("#list").replaceChildren(...apps.map(a=>{
     const b=(t,f)=>el("button",{className:"ghost",textContent:t,onclick:e=>f(e.target)});
     return el("div",{className:"row"},el("span",{textContent:a.name+(a.hidden?" (oculta)":"")}),
