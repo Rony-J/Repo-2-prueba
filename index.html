@@ -76,6 +76,8 @@ button:not(.ghost):not(.pad button){background:linear-gradient(90deg,#00e5ff,#39
 .ico{width:88px;height:88px;border-radius:24px;box-shadow:0 0 26px #00e5ff66}
 .seals i.on,.bar b{background:linear-gradient(90deg,var(--rgb));box-shadow:0 0 14px #00e5ff}
 input:focus,textarea:focus,select:focus{border-color:#00e5ff;box-shadow:0 0 16px #00e5ff55;outline:0}
+dialog[open]{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;z-index:1000;box-shadow:0 0 0 100vmax #07051acc}
+body:has(dialog[open]) .wrap{pointer-events:none}
 .pad button.hit{background:#ffe45c;color:#000;box-shadow:0 0 20px #ffe45c}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:22px 0}
 .tile{border-radius:18px;padding:14px}.tile b{display:block;font:800 26px Unbounded,sans-serif}.tile span{color:var(--mut)}
@@ -185,7 +187,8 @@ async function subir(blob,filename,contentType,onSent){
 }
 function download(app,btn){
   const mine=app.parts||app.fileIds?.length||app.fileId;
-  el("a",{href:mine?"api/descargar?id="+app.id:app.url,rel:"noopener"}).click();
+  const a=el("a",{href:mine?"/api/descargar?id="+encodeURIComponent(app.id):app.url,rel:"noopener"});
+  a.style.display="none";document.body.append(a);a.click();a.remove();
   btn.textContent="Descargando…";btn.disabled=true;
   setTimeout(()=>{btn.textContent="Descargar otra vez";btn.disabled=false},5000);
 }
@@ -249,7 +252,7 @@ const STEPS=[
  }}
 ];
 
-function openGate(app){$("#gName").textContent=app.name;$("#gate").showModal();step(app,0)}
+function openGate(app){$("#gName").textContent=app.name;$("#gate").show();step(app,0)}
 function step(app,i){
   stop();const box=$("#stage");box.replaceChildren();
   [...$("#gSeals").children].forEach((s,k)=>s.className=k<i?"done":k===i?"on":"");
@@ -264,7 +267,7 @@ function step(app,i){
 }
 /* Administrador */
 const say=t=>$("#aMsg").textContent=t;
-function openAdmin(){$("#admin").showModal()}
+function openAdmin(){$("#admin").show()}
 auth.onAuthStateChanged(u=>{$("#login").hidden=!!u;$("#panel").hidden=!u});
 $("#enter").onclick=async()=>{
   try{await auth.signInWithEmailAndPassword($("#email").value.trim(),$("#pass").value);$("#pass").value="";say("")}
