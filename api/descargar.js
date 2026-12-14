@@ -8,6 +8,26 @@ const FALLBACK_SECRET = "cv_live_8C0msXnIVMv9x5OJJS3IqDJfeNy2DZZ2xsewUbUTakw";
 const text = (msg, status) =>
   new Response(msg, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
+// Abre una parte (con reintentos y, si hace falta, reanudando desde un byte)
+async function abrir(url, desde, n) {
+  let ultimo = "";
+  for (let intento = 0; intento < 3; intento++) {
+    try {
+      const headers = desde > 0 ? { Range: "bytes=" + desde + "-" } : {};
+      const res = await fetch(url, { redirect: "follow", headers });
+      if (res.body && (res.status === 200 || res.status === 206)) {
+        // Si pedimos reanudar y el servidor ignoró el Range, no podemos continuar
+        if (desde > 0 && res.status !== 206) { await res.body.cancel(); throw new Error("el servidor no permite reanudar"); }
+        return res;
+      }
+      ultimo = "respondió " + res.status;
+      if (res.body) await res.body.cancel();
+    } catch (e) { ultimo = e.message; }
+    await new Promise(r => setTimeout(r, 500 * (intento + 1)));
+  }
+  throw new Error("parte " + n + ": " + ultimo);
+}
+
 export default async function handler(req) {
   const id = new URL(req.url).searchParams.get("id") || "";
   if (!/^[A-Za-z0-9]{1,40}$/.test(id)) return text("Falta la app", 400);
@@ -25,28 +45,25 @@ export default async function handler(req) {
   const parts = f.parts?.arrayValue?.values?.map(v => v.stringValue).filter(Boolean);
   const saved = parts?.length ? parts : [f.url?.stringValue].filter(Boolean);
 
-  // 1) Intenta regenerar enlaces directos nuevos desde los IDs
+  // 1) Regenera enlaces directos nuevos desde los IDs (todas las partes a la vez)
   let urls = [];
   let detail = "";
   if (ids.length) {
     const secret = (typeof process !== "undefined" && process.env?.CLOUDVERY_API_SECRET) || FALLBACK_SECRET;
     try {
-      for (const fileId of ids) {
-        const linkRes = await fetch(CLOUDVERY + "/links.create", {
+      const results = await Promise.all(ids.map(async fileId => {
+        const r = await fetch(CLOUDVERY + "/links.create", {
           method: "POST",
           headers: { "Authorization": "Bearer " + secret, "Content-Type": "application/json" },
           body: JSON.stringify({ id: fileId })
         });
-        const linkData = await linkRes.json().catch(() => ({}));
-        if (!linkRes.ok || !linkData.direct) {
-          detail = "links.create " + linkRes.status + " " + (linkData.error || "");
-          urls = [];
-          break;
-        }
-        urls.push(linkData.direct);
-      }
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.direct) throw new Error("links.create " + r.status + " " + (d.error || ""));
+        return d.direct;
+      }));
+      urls = results;
     } catch (e) {
-      detail = "links.create falló: " + e.message;
+      detail = e.message;
       urls = [];
     }
   }
@@ -55,29 +72,36 @@ export default async function handler(req) {
   if (!urls.length) urls = saved;
   if (!urls.length) return text("La app no tiene archivos asociados" + (detail ? " (" + detail + ")" : ""), 404);
 
-  const responses = [];
-  for (let i = 0; i < urls.length; i++) {
-    let res;
-    try { res = await fetch(urls[i], { redirect: "follow" }); }
-    catch (e) { return text("No se pudo conectar con CloudVery (parte " + (i + 1) + "): " + e.message, 502); }
-    if (!res.ok || !res.body) {
-      return text("CloudVery respondió " + res.status + " en la parte " + (i + 1) + ". " + (detail ? detail + ". " : "") + "Comprueba que el archivo siga en CloudVery.", 502);
-    }
-    responses.push(res);
-  }
+  // Comprueba la primera parte antes de empezar, para dar un error claro si falla
+  let first;
+  try { first = await abrir(urls[0], 0, 1); }
+  catch (e) { return text("CloudVery no responde. " + e.message + (detail ? ". " + detail : ""), 502); }
 
-  // Une las partes en un solo APK
+  // Une las partes en un solo APK: UNA conexión abierta a la vez (las demás se abren cuando toca)
   let index = 0;
   let reader = null;
+  let recibidos = 0;
+  let actual = first;
   const body = new ReadableStream({
     async pull(controller) {
       try {
         while (true) {
-          if (index >= responses.length) { controller.close(); return; }
-          if (!reader) reader = responses[index].body.getReader();
-          const { done, value } = await reader.read();
-          if (done) { reader = null; index++; continue; }
-          controller.enqueue(value);
+          if (index >= urls.length) { controller.close(); return; }
+          if (!reader) {
+            if (!actual) { actual = await abrir(urls[index], 0, index + 1); recibidos = 0; }
+            reader = actual.body.getReader();
+          }
+          let chunk;
+          try { chunk = await reader.read(); }
+          catch (e) {
+            // Corte a mitad de una parte: reanuda desde el último byte recibido
+            reader = null;
+            actual = await abrir(urls[index], recibidos, index + 1);
+            continue;
+          }
+          if (chunk.done) { reader = null; actual = null; index++; continue; }
+          recibidos += chunk.value.byteLength;
+          controller.enqueue(chunk.value);
           return;
         }
       } catch (e) { controller.error(e); }
