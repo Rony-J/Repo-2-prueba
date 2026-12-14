@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bóveda APK</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<!--
+  PARA QUE TODOS VEAN TUS APK (Supabase, gratis)
+  1) Crea un proyecto en supabase.com
+  2) Authentication > Users > Add user (tu correo y contraseña de admin)
+  3) SQL Editor: pega esto, cambiando TU_CORREO, y ejecuta:
+
+  create table apps(id uuid primary key default gen_random_uuid(), name text not null,
+    version text, info text, icon text, url text not null, path text, size text,
+    level int default 1, created_at timestamptz default now());
+  alter table apps enable row level security;
+  create policy ver on apps for select using (true);
+  create policy admin on apps for all using (auth.jwt()->>'email'='TU_CORREO')
+    with check (auth.jwt()->>'email'='TU_CORREO');
+  insert into storage.buckets(id,name,public) values('apks','apks',true);
+  create policy subir on storage.objects for all
+    using (bucket_id='apks' and auth.jwt()->>'email'='TU_CORREO')
+    with check (bucket_id='apks' and auth.jwt()->>'email'='TU_CORREO');
+
+  4) Project Settings > API: copia la URL y la clave "anon" abajo en CONFIG.
+-->
+<style>
+:root{color-scheme:dark;--bg:#120e2e;--card:#1e1849;--line:#352c75;--tx:#f2f0ff;--mut:#a9a2d6;--gold:#ffb81f;--ok:#3ee6a8;--bad:#ff6b81}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f1f0fb;--card:#fff;--line:#d5d1f0;--tx:#17123d;--mut:#5d578a;--ok:#087a54;--bad:#c4243f}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:400 16px/1.55 Figtree,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:Unbounded,system-ui,sans-serif;line-height:1.2}
+.wrap{max-width:1000px;margin:auto;padding:0 18px}
+header{display:flex;justify-content:space-between;align-items:center;padding-top:18px;font:800 18px Unbounded,sans-serif}
+h1{font-size:clamp(30px,8vw,58px);margin:46px 0 12px;max-width:14ch}
+.sub{color:var(--mut);max-width:46ch}
+.seals{display:flex;gap:8px;margin:26px 0}
+.seals i{flex:1;max-width:70px;height:12px;border-radius:9px;background:var(--line)}
+.seals i.on{background:var(--gold)}.seals i.done{background:var(--ok)}
+input,textarea,select{width:100%;background:var(--bg);color:var(--tx);border:2px solid var(--line);border-radius:12px;padding:13px;font:inherit;margin-bottom:10px}
+button{font:800 15px Figtree,sans-serif;border:0;border-radius:12px;padding:13px 20px;background:var(--gold);color:#1b1300;cursor:pointer;touch-action:manipulation;user-select:none}
+button:disabled{opacity:.4;cursor:default}
+button.ghost{background:none;color:var(--tx);border:2px solid var(--line)}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px;margin:18px 0 60px}
+.app{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.app:hover{border-color:var(--gold)}
+.ico{width:68px;height:68px;border-radius:18px;background:var(--line);display:grid;place-items:center;font:800 28px Unbounded,sans-serif;object-fit:cover}
+.app h3{font-size:15px;overflow-wrap:anywhere}
+.app small{color:var(--mut)}.app button{margin-top:auto}
+dialog{margin:auto;width:min(480px,94vw);max-height:92dvh;background:var(--card);color:var(--tx);border:2px solid var(--line);border-radius:24px;padding:22px}
+dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.stage{text-align:center;padding-top:6px}.stage h2{font-size:22px;margin-bottom:8px}
+.stage p{color:var(--mut);margin-bottom:16px}
+.big{width:170px;height:170px;border-radius:50%;font-size:22px;margin:auto;display:block}
+.num{font:800 56px Unbounded,sans-serif;margin:10px}
+.bar{height:14px;background:var(--line);border-radius:9px;overflow:hidden;margin:16px 0}
+.bar b{display:block;height:100%;width:0;background:var(--ok)}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pad button{aspect-ratio:1;padding:0;background:var(--line);color:var(--tx);font-size:22px}
+.pad button.hit{background:var(--gold)}
+.code{font:800 34px Unbounded,monospace;letter-spacing:6px;margin:10px;user-select:none}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
+.msg{min-height:24px;color:var(--bad);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span>🔐 Bóveda APK</span><button class="ghost" id="adminBtn">Admin</button></header>
+  <h1>Cinco sellos guardan cada descarga</h1>
+  <p class="sub">Elige una app, supera los 5 retos y la descarga es tuya.</p>
+  <div class="seals"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+  <input id="search" type="search" placeholder="Buscar app" aria-label="Buscar app">
+  <div class="grid" id="grid"></div>
+</div>
+
+<dialog id="gate">
+  <div class="top"><strong id="gName"></strong><button class="ghost" data-close>Salir</button></div>
+  <div class="seals" id="gSeals"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="stage" id="stage"></div>
+</dialog>
+
+<dialog id="admin">
+  <div class="top"><h2>Panel</h2><button class="ghost" data-close>Cerrar</button></div>
+  <p class="msg" id="mode"></p>
+  <div id="login">
+    <input id="email" type="email" placeholder="Correo de admin">
+    <input id="pass" type="password" placeholder="Contraseña">
+    <button id="enter">Entrar</button>
+  </div>
+  <div id="panel" hidden>
+    <input id="fName" placeholder="Nombre de la app">
+    <input id="fVer" placeholder="Versión (ej. 1.0)">
+    <textarea id="fInfo" rows="2" placeholder="Descripción corta"></textarea>
+    <label>Icono (opcional)<input id="fIcon" type="file" accept="image/*"></label>
+    <label>Archivo APK<input id="fApk" type="file" accept=".apk"></label>
+    <input id="fUrl" type="url" placeholder="O pega un enlace https al APK">
+    <select id="fLevel" aria-label="Dificultad"><option value="1">Dificultad normal</option><option value="2">Difícil (doble)</option><option value="3">Extremo (triple)</option></select>
+    <button id="publish">Publicar app</button>
+    <div id="list"></div>
+  </div>
+  <p class="msg" id="aMsg" role="status"></p>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const CONFIG={url:"",key:""}; // pega aquí tu URL y clave anon
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const sb=CONFIG.url&&window.supabase?supabase.createClient(CONFIG.url,CONFIG.key):null;
+let apps=[];
+
+/* Almacenamiento local (modo prueba) */
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open("boveda",1);r.onupgradeneeded=()=>r.result.createObjectStore("apps",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function tx(mode,fn){const db=await idb();return new Promise((ok,no)=>{const t=db.transaction("apps",mode),r=fn(t.objectStore("apps"));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+
+async function load(){
+  try{
+    if(sb){const{data,error}=await sb.from("apps").select("*").order("created_at",{ascending:false});if(error)throw error;apps=data}
+    else apps=(await tx("readonly",s=>s.getAll())).reverse();
+  }catch(e){$("#grid").textContent="No se pudieron cargar las apps. Recarga la página.";return}
+  render();
+}
+const icon=a=>a.icon?el("img",{className:"ico",src:a.icon,alt:""}):el("div",{className:"ico",textContent:a.name[0].toUpperCase()});
+function render(){
+  const q=$("#search").value.toLowerCase(),found=apps.filter(a=>a.name.toLowerCase().includes(q));
+  $("#grid").replaceChildren(...found.map(a=>el("article",{className:"app"},icon(a),el("h3",{textContent:a.name}),
+    el("small",{textContent:[a.version&&"v"+a.version,a.size].filter(Boolean).join(" | ")}),el("small",{textContent:a.info||""}),
+    el("button",{textContent:"Descargar",onclick:()=>openGate(a)}))));
+  if(!found.length)$("#grid").textContent=apps.length?"No hay apps con ese nombre.":"Todavía no hay apps. Entra en Admin y publica la primera.";
+  $("#list").replaceChildren(...apps.map(a=>el("div",{className:"row"},el("span",{textContent:a.name}),el("button",{className:"ghost",textContent:"Borrar",onclick:e=>remove(a,e.target)}))));
+}
+
+/* Los 5 sellos */
+let timers=[];
+const every=(f,ms)=>timers.push(setInterval(f,ms));
+const stop=()=>{timers.forEach(clearInterval);timers=[]};
+const bar=()=>el("div",{className:"bar"},el("b"));
+const fill=(b,p)=>b.firstChild.style.width=Math.min(100,p*100)+"%";
+const rand=n=>Math.floor(Math.random()*n);
+
+const STEPS=[
+ {t:"Carga el núcleo",d:"Toca sin parar. Si te detienes, pierde energía.",run(box,lv,done){
+   const goal=40*lv;let n=0,last=Date.now();const b=bar(),num=el("div",{className:"num",textContent:goal});
+   const show=()=>{num.textContent=goal-n;fill(b,n/goal)};
+   box.append(num,b,el("button",{className:"big",textContent:"TOCA",onclick(){n++;last=Date.now();show();if(n>=goal)done()}}));
+   every(()=>{if(n>0&&Date.now()-last>1200){n--;show()}},300);
+ }},
+ {t:"Sincroniza el servidor",d:"Espera sin salir de la pantalla. El reloj se pausa si te vas.",run(box,lv,done){
+   const goal=30*lv;let s=goal;const b=bar(),num=el("div",{className:"num",textContent:s});box.append(num,b);
+   every(()=>{if(document.hidden)return;num.textContent=--s;fill(b,1-s/goal);if(s<=0)done()},1000);
+ }},
+ {t:"Caza las llaves",d:"Toca la llave. Cambia de sitio; si fallas, retrocedes 2.",run(box,lv,done){
+   const goal=15*lv;let n=0,pos=rand(16);const b=bar(),pad=el("div",{className:"pad"});
+   const move=()=>{pos=(pos+1+rand(15))%16;[...pad.children].forEach((c,i)=>{c.textContent=i===pos?"🔑":"";c.className=i===pos?"hit":""})};
+   for(let i=0;i<16;i++)pad.append(el("button",{ariaLabel:"Casilla "+(i+1),onclick(){n=i===pos?n+1:Math.max(0,n-2);fill(b,n/goal);n>=goal?done():move()}}));
+   box.append(pad,b);move();every(move,1500);
+ }},
+ {t:"Mantén la presión",d:"Mantén pulsado hasta llenar la barra, varias veces.",run(box,lv,done){
+   const goal=3*lv;let n=0,p=0,down=false;const b=bar(),num=el("div",{className:"num",textContent:"0/"+goal}),btn=el("button",{className:"big",textContent:"MANTÉN"});
+   btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);down=true};
+   btn.onpointerup=btn.onpointercancel=btn.onblur=btn.onkeyup=()=>{down=false;p=0;fill(b,0)};
+   btn.onkeydown=e=>{if(e.key===" "||e.key==="Enter")down=true};
+   btn.oncontextmenu=e=>e.preventDefault();btn.style.touchAction="none";
+   box.append(num,b,btn);
+   every(()=>{if(!down)return;p+=.02;fill(b,p);if(p>=1){down=false;p=0;num.textContent=++n+"/"+goal;if(n>=goal)done()}},100);
+ }},
+ {t:"Descifra los códigos",d:"Escribe cada código. Las mayúsculas dan igual.",run(box,lv,done){
+   const goal=3*lv;let n=0,code;const show=el("div",{className:"code"}),left=el("p"),inp=el("input",{autocomplete:"off",ariaLabel:"Código"}),msg=el("p",{className:"msg"});
+   const next=()=>{code=Array.from({length:6},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[rand(31)]).join("");show.textContent=code;left.textContent="Código "+(n+1)+" de "+goal;inp.value=""};
+   box.append(left,show,inp,el("button",{textContent:"Comprobar",onclick(){
+     if(inp.value.trim().toUpperCase()!==code){msg.textContent="No coincide. Aquí tienes otro código.";return next()}
+     msg.textContent="";++n>=goal?done():next()}}),msg);next();
+ }}
+];
+
+function openGate(app){$("#gName").textContent=app.name;$("#gate").showModal();step(app,0)}
+function step(app,i){
+  stop();const box=$("#stage");box.replaceChildren();
+  [...$("#gSeals").children].forEach((s,k)=>s.className=k<i?"done":k===i?"on":"");
+  if(i===5){
+    box.append(el("h2",{textContent:"Bóveda abierta 🎉"}),el("p",{textContent:"Superaste los 5 sellos."}),
+      el("button",{className:"big",textContent:"Descargar APK",onclick:()=>download(app)}));return;
+  }
+  const s=STEPS[i],body=el("div");
+  box.append(el("h2",{textContent:`Paso ${i+1}: ${s.t}`}),el("p",{textContent:s.d}),body);
+  s.run(body,app.level||1,()=>{stop();body.replaceChildren(el("p",{textContent:"Sello roto."}),
+    el("button",{textContent:i<4?"Siguiente paso":"Abrir la bóveda",onclick:()=>step(app,i+1)}))});
+}
+function download(app){
+  const href=app.blob?URL.createObjectURL(app.blob):app.url;
+  el("a",{href,download:app.name+".apk",rel:"noopener",target:app.blob?"":"_blank"}).click();
+}
+
+/* Administrador */
+let logged=false;
+const say=t=>$("#aMsg").textContent=t;
+const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,"0")).join("");
+function openAdmin(){
+  $("#email").hidden=!sb;
+  $("#mode").textContent=sb?"":"Modo prueba: las apps solo se ven en este dispositivo. Conecta Supabase para publicarlas a todos.";
+  if(!sb&&!localStorage.getItem("bv_pass"))say("Primera vez: escribe la contraseña que quieras usar (mínimo 8).");
+  $("#admin").showModal();
+}
+$("#enter").onclick=async()=>{
+  const p=$("#pass").value;
+  try{
+    if(sb){const{error}=await sb.auth.signInWithPassword({email:$("#email").value,password:p});if(error)return say("Correo o contraseña incorrectos.")}
+    else{const saved=localStorage.getItem("bv_pass"),h=await hash(p);
+      if(!saved){if(p.length<8)return say("Usa al menos 8 caracteres.");localStorage.setItem("bv_pass",h)}
+      else if(saved!==h)return say("Contraseña incorrecta.")}
+    logged=true;$("#login").hidden=true;$("#panel").hidden=false;$("#pass").value="";say("");
+  }catch(e){say("No se pudo entrar. Abre la web con https e inténtalo de nuevo.")}
+};
+const toIcon=async f=>{const img=await createImageBitmap(f),c=el("canvas",{width:160,height:160}),m=Math.min(img.width,img.height);
+  c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,160,160);return c.toDataURL("image/webp",.85)};
+$("#publish").onclick=async e=>{
+  const name=$("#fName").value.trim(),file=$("#fApk").files[0],url=$("#fUrl").value.trim();
+  if(!logged)return;
+  if(!name||(!file&&!url.startsWith("https://")))return say("Falta el nombre y un APK o un enlace https.");
+  e.target.disabled=true;say("Publicando…");
+  try{
+    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value,url,size:file?(file.size/1048576).toFixed(1)+" MB":""};
+    if($("#fIcon").files[0])a.icon=await toIcon($("#fIcon").files[0]);
+    if(sb){
+      if(file){a.path=crypto.randomUUID()+".apk";const up=await sb.storage.from("apks").upload(a.path,file,{contentType:"application/vnd.android.package-archive"});if(up.error)throw up.error;
+        a.url=sb.storage.from("apks").getPublicUrl(a.path,{download:name+".apk"}).data.publicUrl}
+      const{error}=await sb.from("apps").insert(a);if(error)throw error;
+    }else await tx("readwrite",s=>s.put({...a,id:Date.now(),blob:file||null}));
+    document.querySelectorAll("#panel input,#panel textarea").forEach(i=>i.value="");
+    say("App publicada.");await load();
+  }catch(err){say("No se publicó: "+(err?.message||"sin espacio o sin permiso")+".")}
+  e.target.disabled=false;
+};
+async function remove(a,btn){
+  if(btn.textContent==="Borrar"){btn.textContent="¿Seguro? Toca otra vez";return}
+  try{
+    if(sb){const{error}=await sb.from("apps").delete().eq("id",a.id);if(error)throw error;if(a.path)await sb.storage.from("apks").remove([a.path])}
+    else await tx("readwrite",s=>s.delete(a.id));
+    say("App borrada.");await load();
+  }catch(e){say("No se pudo borrar. Inténtalo de nuevo.")}
+}
+$("#adminBtn").onclick=openAdmin;
+$("#search").oninput=render;
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("#gate").onclose=stop;
+load();
+</script>
+</body>
+</html>
