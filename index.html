@@ -165,7 +165,7 @@ async function llamar(op,datos){
   if(!r.ok)throw new Error(op+": "+(j.error||t));
   return j;
 }
-const PART=24*1048576; // CloudVery admite 25 MB por archivo
+const PART=Number.MAX_SAFE_INTEGER; // sin límite: el APK se sube entero, en un solo archivo
 function enviar(s,blob,onSent){
   return new Promise((ok,no)=>{
     const x=new XMLHttpRequest();x.open(s.method,s.uploadUrl);
