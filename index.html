@@ -61,6 +61,7 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
 .code{font:800 34px Unbounded,monospace;letter-spacing:6px;margin:10px;user-select:none}
 .row span{flex:1 1 100%;font-weight:800;overflow-wrap:anywhere}.row{flex-wrap:wrap;display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
 .msg{min-height:24px;color:var(--bad);margin-top:8px}
+#up{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;background:var(--card);border:2px solid var(--gold);border-radius:18px;padding:14px 16px}#up[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -72,6 +73,8 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
   <input id="search" type="search" placeholder="Buscar app" aria-label="Buscar app">
   <div class="grid" id="grid"></div>
 </div>
+
+<div id="up" hidden><p id="upTxt" role="status"></p><div class="bar" id="upBar"><b></b></div><button class="ghost" id="upClose" hidden>Cerrar aviso</button></div>
 
 <dialog id="gate">
   <div class="top"><strong id="gName"></strong><button class="ghost" data-close>Salir</button></div>
@@ -97,7 +100,6 @@ dialog::backdrop{background:#07051acc;backdrop-filter:blur(6px)}
     <label>Archivo APK<input id="fApk" type="file" accept=".apk"></label>
     <input id="fUrl" type="url" placeholder="O pega un enlace https al APK">
     <select id="fLevel" aria-label="Dificultad"><option value="1">Dificultad normal</option><option value="2">Difícil (doble)</option><option value="3">Extremo (triple)</option></select>
-    <div class="bar" id="upBar" hidden><b></b></div><p id="upTxt" role="status"></p>
     <button id="publish">Publicar app</button> <button class="ghost" id="cancel" hidden>Cancelar edición</button>
     <div id="list"></div>
   </div>
@@ -260,12 +262,16 @@ let editing=null;
 const FIELDS=["#fName","#fVer","#fInfo","#fIcon","#fApk","#fUrl"];
 function reset(){editing=null;FIELDS.forEach(i=>$(i).value="");$("#fLevel").value=1;$("#publish").textContent="Publicar app";$("#cancel").hidden=true}
 function edit(a){
+  if(busy)return say("Espera a que termine la subida.");
   reset();editing=a;$("#fName").value=a.name;$("#fVer").value=a.version||"";$("#fInfo").value=a.info||"";$("#fLevel").value=a.level||1;
   $("#publish").textContent="Guardar cambios";$("#cancel").hidden=false;
   say("Editando "+a.name+". Deja vacíos el archivo, enlace e icono para conservarlos.");$("#fName").scrollIntoView();
 }
 $("#cancel").onclick=()=>{reset();say("")};
-function progress(p,t){$("#upBar").hidden=false;fill($("#upBar"),p);$("#upTxt").textContent=t}
+let busy=false;
+$("#upClose").onclick=()=>$("#up").hidden=true;
+window.onbeforeunload=e=>{if(busy){e.preventDefault();e.returnValue=""}};
+function progress(p,t){fill($("#upBar"),p);$("#upTxt").textContent=t}
 async function upload(file,name){
   const n=Math.ceil(file.size/PART),urls=[],ids=[];
   for(let i=0;i<n;i++){
@@ -282,17 +288,19 @@ $("#publish").onclick=async e=>{
   const name=$("#fName").value.trim(),file=$("#fApk").files[0],url=$("#fUrl").value.trim();
   if(!name||(!editing&&!file&&!url))return say("Falta el nombre y un APK o un enlace.");
   if(!file&&url&&!url.startsWith("https://"))return say("El enlace debe empezar por https://");
-  const target=editing;e.target.disabled=true;say("Guardando…");
+  const target=editing;e.target.disabled=true;busy=true;say("");
+  $("#upClose").hidden=true;$("#up").hidden=false;progress(0,"Preparando "+name+"…");$("#admin").close();
   try{
     const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value};
     if($("#fIcon").files[0])a.icon=await toIcon($("#fIcon").files[0]);
     if(file)Object.assign(a,await upload(file,name));
     else if(url)Object.assign(a,{url,parts:null,fileIds:[],size:""});
+    progress(1,"Guardando "+name+"…");
     if(target)await db.collection("apps").doc(target.id).update(a);
     else await db.collection("apps").add({size:"",...a,created:Date.now()});
-    reset();say(target?"Cambios guardados.":"App publicada.");await load();
-  }catch(err){say("No se guardó: "+err.message)}
-  $("#upBar").hidden=true;$("#upTxt").textContent="";e.target.disabled=false;
+    reset();await load();$("#up").hidden=true;
+  }catch(err){$("#upTxt").textContent="No se guardó: "+err.message+". Abre Admin para reintentar.";$("#upClose").hidden=false}
+  busy=false;e.target.disabled=false;
 };
 async function change(a,data){
   try{await db.collection("apps").doc(a.id).update(data);say("Actualizada.");await load()}
