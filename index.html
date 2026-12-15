@@ -182,8 +182,10 @@ async function subir(blob,filename,contentType,onSent){
     sha256:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("")});
   let fin=s;
   if(!s.deduplicated){await enviar(s,blob,onSent);fin=await llamar("uploads.complete",{id:s.fileId})}
-  if(!fin.direct)fin={...fin,...await llamar("links.create",{id:fin.fileId||fin.id})};
-  return{fileId:fin.fileId||fin.id||s.fileId,direct:fin.direct};
+  const fileId=fin.fileId||fin.id||s.fileId;
+  if(!fileId)throw new Error("CloudVery no devolvió el ID del archivo");
+  if(!fin.direct){try{fin={...fin,...await llamar("links.create",{id:fileId})}}catch(e){}}
+  return{fileId,direct:fin.direct||""};
 }
 function download(app,btn){
   const mine=app.parts||app.fileIds?.length||app.fileId;
@@ -300,7 +302,7 @@ async function upload(file,name){
     urls.push(r.direct);ids.push(r.fileId);
   }
   progress(1,"Archivo subido");
-  return{url:urls[0],parts:n>1?urls:null,fileIds:ids,size:(file.size/1048576).toFixed(1)+" MB"};
+  return{url:urls[0]||"",parts:n>1?urls:null,fileIds:ids,size:(file.size/1048576).toFixed(1)+" MB"};
 }
 $("#publish").onclick=async e=>{
   const name=$("#fName").value.trim(),file=$("#fApk").files[0],url=$("#fUrl").value.trim();
