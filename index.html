@@ -122,10 +122,7 @@ footer{text-align:center;color:var(--mut);padding:0 0 40px}
     <input id="fVer" placeholder="Versión (ej. 1.0)">
     <textarea id="fInfo" rows="2" placeholder="Descripción corta"></textarea>
     <label>Icono (opcional)<input id="fIcon" type="file" accept="image/*"></label>
-    <label>Archivo APK<input id="fApk" type="file" accept=".apk"></label>
-    <input id="fUrl" type="url" placeholder="O pega un enlace https al APK">
-    <select id="fLevel" aria-label="Dificultad"><option value="1">Dificultad normal</option><option value="2">Difícil (doble)</option><option value="3">Extremo (triple)</option></select>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fLink" style="width:auto"> Solo por enlace (no sale en la lista)</label>
+    <input id="fUrl" type="url" placeholder="Enlace https de la app (APK)">
     <button id="publish">Publicar app</button> <button class="ghost" id="cancel" hidden>Cancelar edición</button>
     <div id="list"></div>
   </div>
@@ -146,7 +143,6 @@ firebase.initializeApp({
 });
 const auth=firebase.auth(),db=firebase.firestore();
 const BASE="https://cloudvery.vercel.app/api/v1";
-const SECRET="cv_live_8C0msXnIVMv9x5OJJS3IqDJfeNy2DZZ2xsewUbUTakw"; // visible para quien vea el código de la web
 const $=s=>document.querySelector(s);
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
 let apps=[];
@@ -165,35 +161,6 @@ async function load(){
 }
 let opened=false;
 
-/* CloudVery */
-async function llamar(op,datos){
-  const r=await fetch(BASE+"/"+op,{method:"POST",headers:{Authorization:"Bearer "+SECRET,"Content-Type":"application/json"},body:JSON.stringify(datos||{})});
-  const t=await r.text();let j={};try{j=JSON.parse(t)}catch{}
-  if(!r.ok)throw new Error(op+": "+(j.error||t));
-  return j;
-}
-const PART=Number.MAX_SAFE_INTEGER; // sin límite: el APK se sube entero, en un solo archivo
-function enviar(s,blob,onSent){
-  return new Promise((ok,no)=>{
-    const x=new XMLHttpRequest();x.open(s.method,s.uploadUrl);
-    for(const[k,v]of Object.entries(s.headers||{}))x.setRequestHeader(k,v);
-    x.upload.onprogress=e=>onSent(e.loaded);
-    x.onload=()=>x.status<300?ok():no(new Error("Enviar archivo: "+x.status));
-    x.onerror=()=>no(new Error("Se cortó la conexión al subir"));
-    x.send(blob);
-  });
-}
-async function subir(blob,filename,contentType,onSent){
-  const h=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());
-  const s=await llamar("uploads.create",{filename,contentType,sizeBytes:blob.size,
-    sha256:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("")});
-  let fin=s;
-  if(!s.deduplicated){await enviar(s,blob,onSent);fin=await llamar("uploads.complete",{id:s.fileId})}
-  const fileId=fin.fileId||fin.id||s.fileId;
-  if(!fileId)throw new Error("CloudVery no devolvió el ID del archivo");
-  if(!fin.direct){try{fin={...fin,...await llamar("links.create",{id:fileId})}}catch(e){}}
-  return{fileId,direct:fin.direct||""};
-}
 function download(app,btn){
   const mine=app.parts||app.fileIds?.length||app.fileId;
   const a=el("a",{href:mine?"/api/descargar?id="+encodeURIComponent(app.id):app.url,rel:"noopener"});
@@ -204,17 +171,22 @@ function download(app,btn){
 
 const icon=a=>a.icon?el("img",{className:"ico",src:a.icon,alt:""}):el("div",{className:"ico",textContent:a.name[0].toUpperCase()});
 function render(){
-  const q=$("#search").value.toLowerCase(),found=apps.filter(a=>!a.hidden&&!a.linkOnly&&a.name.toLowerCase().includes(q));
+  const q=$("#search").value.toLowerCase(),found=apps.filter(a=>!a.hidden&&a.name.toLowerCase().includes(q));
   $("#grid").replaceChildren(...found.map(a=>el("article",{className:"app"},icon(a),el("h3",{textContent:a.name}),
     el("small",{textContent:[a.version&&"v"+a.version,a.size].filter(Boolean).join(" | ")}),el("small",{textContent:a.info||""}),
     el("button",{textContent:"Descargar",onclick:()=>openGate(a)}))));
   if(!found.length)$("#grid").textContent=apps.length?"No hay apps con ese nombre.":"Todavía no hay apps. Entra en Admin y publica la primera.";
-  $("#total").textContent=apps.filter(a=>!a.hidden&&!a.linkOnly).length;
+  $("#total").textContent=apps.filter(a=>!a.hidden).length;
   $("#list").replaceChildren(...apps.map(a=>{
     const b=(t,f)=>el("button",{className:"ghost",textContent:t,onclick:e=>f(e.target)});
-    return el("div",{className:"row"},el("span",{textContent:a.name+(a.hidden?" (oculta)":"")+(a.linkOnly?" (solo enlace)":"")}),
-      b("Copiar enlace",()=>copyLink(a)),b("Editar",()=>edit(a)),b(a.hidden?"Mostrar":"Ocultar",()=>change(a,{hidden:!a.hidden})),
-      b("Subir arriba",()=>change(a,{created:Date.now()})),b("Borrar",t=>remove(a,t)));
+    const opts=el("div",{},
+      b("Editar",()=>edit(a)),b(a.hidden?"Mostrar":"Ocultar",()=>change(a,{hidden:!a.hidden})),
+      b("Subir arriba",()=>change(a,{created:Date.now()})),b("Copiar enlace",()=>copyLink(a)),b("Borrar",t=>remove(a,t)));
+    opts.style.cssText="display:none;flex-wrap:wrap;gap:8px;width:100%";
+    const head=el("span",{textContent:a.name+(a.version?" v"+a.version:"")+(a.hidden?" (oculta)":"")});
+    head.style.cursor="pointer";
+    head.onclick=()=>{opts.style.display=opts.style.display==="none"?"flex":"none"};
+    return el("div",{className:"row"},head,opts);
   }));
 }
 
@@ -297,48 +269,33 @@ $("#logout").onclick=()=>auth.signOut();
 const toIcon=async f=>{const img=await createImageBitmap(f),c=el("canvas",{width:160,height:160}),m=Math.min(img.width,img.height);
   c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,160,160);return c.toDataURL("image/webp",.85)};
 let editing=null;
-const FIELDS=["#fName","#fVer","#fInfo","#fIcon","#fApk","#fUrl"];
-function reset(){editing=null;FIELDS.forEach(i=>$(i).value="");$("#fLevel").value=1;$("#fLink").checked=false;$("#publish").textContent="Publicar app";$("#cancel").hidden=true}
+const FIELDS=["#fName","#fVer","#fInfo","#fIcon","#fUrl"];
+function reset(){editing=null;FIELDS.forEach(i=>$(i).value="");$("#publish").textContent="Publicar app";$("#cancel").hidden=true}
 function edit(a){
-  if(busy)return say("Espera a que termine la subida.");
-  reset();editing=a;$("#fName").value=a.name;$("#fVer").value=a.version||"";$("#fInfo").value=a.info||"";$("#fLevel").value=a.level||1;$("#fLink").checked=!!a.linkOnly;
+  reset();editing=a;$("#fName").value=a.name;$("#fVer").value=a.version||"";$("#fInfo").value=a.info||"";$("#fUrl").value=a.url||"";
   $("#publish").textContent="Guardar cambios";$("#cancel").hidden=false;
-  say("Editando "+a.name+". Deja vacíos el archivo, enlace e icono para conservarlos.");$("#fName").scrollIntoView();
+  say("Editando "+a.name+". Deja el icono vacío para conservarlo.");$("#fName").scrollIntoView();
 }
 $("#cancel").onclick=()=>{reset();say("")};
 let busy=false;
 $("#upClose").onclick=()=>$("#up").hidden=true;
 window.onbeforeunload=e=>{if(busy){e.preventDefault();e.returnValue=""}};
 function progress(p,t){fill($("#upBar"),p);$("#upTxt").textContent=t}
-async function upload(file,name){
-  const n=Math.ceil(file.size/PART),urls=[],ids=[];
-  for(let i=0;i<n;i++){
-    const blob=n>1?file.slice(i*PART,(i+1)*PART):file;
-    const show=sent=>{const p=(i*PART+sent)/file.size;progress(p,`Subiendo ${Math.min(100,Math.round(p*100))}% (parte ${i+1} de ${n})`)};
-    show(0);
-    const r=await subir(blob,name+".apk"+(n>1?".parte"+(i+1):""),n>1?"application/octet-stream":"application/vnd.android.package-archive",show);
-    urls.push(r.direct);ids.push(r.fileId);
-  }
-  progress(1,"Archivo subido");
-  return{url:urls[0]||"",parts:n>1?urls:null,fileIds:ids,size:(file.size/1048576).toFixed(1)+" MB"};
-}
 $("#publish").onclick=async e=>{
-  const name=$("#fName").value.trim(),file=$("#fApk").files[0],url=$("#fUrl").value.trim();
-  if(!name||(!editing&&!file&&!url))return say("Falta el nombre y un APK o un enlace.");
-  if(!file&&url&&!url.startsWith("https://"))return say("El enlace debe empezar por https://");
-  const target=editing;e.target.disabled=true;busy=true;say("");
-  $("#upClose").hidden=true;$("#up").hidden=false;progress(0,"Preparando "+name+"…");$("#admin").close();
+  const name=$("#fName").value.trim(),url=$("#fUrl").value.trim();
+  if(!name||!url)return say("Falta el nombre y el enlace.");
+  if(!url.startsWith("https://"))return say("El enlace debe empezar por https://");
+  const target=editing;e.target.disabled=true;say("Guardando…");
   try{
-    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value,linkOnly:$("#fLink").checked};
+    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),url};
     if($("#fIcon").files[0])a.icon=await toIcon($("#fIcon").files[0]);
-    if(file)Object.assign(a,await upload(file,name));
-    else if(url)Object.assign(a,{url,parts:null,fileIds:[],size:""});
-    progress(1,"Guardando "+name+"…");
-    if(target)await db.collection("apps").doc(target.id).update(a);
-    else await db.collection("apps").add({size:"",...a,created:Date.now()});
-    reset();await load();$("#up").hidden=true;
-  }catch(err){$("#upTxt").textContent="No se guardó: "+err.message+". Abre Admin para reintentar.";$("#upClose").hidden=false}
-  busy=false;e.target.disabled=false;
+    if(target){
+      if(url!==target.url)Object.assign(a,{parts:null,fileIds:[],fileId:"",size:""});
+      await db.collection("apps").doc(target.id).update(a);
+    }else await db.collection("apps").add({size:"",...a,created:Date.now()});
+    reset();say("App guardada.");await load();
+  }catch(err){say("No se guardó: "+err.message)}
+  e.target.disabled=false;
 };
 async function change(a,data){
   try{await db.collection("apps").doc(a.id).update(data);say("Actualizada.");await load()}
