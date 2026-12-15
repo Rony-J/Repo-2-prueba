@@ -125,6 +125,7 @@ footer{text-align:center;color:var(--mut);padding:0 0 40px}
     <label>Archivo APK<input id="fApk" type="file" accept=".apk"></label>
     <input id="fUrl" type="url" placeholder="O pega un enlace https al APK">
     <select id="fLevel" aria-label="Dificultad"><option value="1">Dificultad normal</option><option value="2">Difícil (doble)</option><option value="3">Extremo (triple)</option></select>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fLink" style="width:auto"> Solo por enlace (no sale en la lista)</label>
     <button id="publish">Publicar app</button> <button class="ghost" id="cancel" hidden>Cancelar edición</button>
     <div id="list"></div>
   </div>
@@ -156,7 +157,13 @@ async function load(){
     apps=q.docs.map(d=>({...d.data(),id:d.id}));
   }catch(e){$("#grid").textContent="No se pudieron cargar las apps. Revisa las reglas de Firestore.";return}
   render();
+  const want=new URLSearchParams(location.search).get("app");
+  if(want&&!opened){
+    opened=true;const a=apps.find(x=>x.id===want&&!x.hidden);
+    if(a)openGate(a);else $("#grid").textContent="Esa app no existe o ya no está disponible.";
+  }
 }
+let opened=false;
 
 /* CloudVery */
 async function llamar(op,datos){
@@ -197,16 +204,16 @@ function download(app,btn){
 
 const icon=a=>a.icon?el("img",{className:"ico",src:a.icon,alt:""}):el("div",{className:"ico",textContent:a.name[0].toUpperCase()});
 function render(){
-  const q=$("#search").value.toLowerCase(),found=apps.filter(a=>!a.hidden&&a.name.toLowerCase().includes(q));
+  const q=$("#search").value.toLowerCase(),found=apps.filter(a=>!a.hidden&&!a.linkOnly&&a.name.toLowerCase().includes(q));
   $("#grid").replaceChildren(...found.map(a=>el("article",{className:"app"},icon(a),el("h3",{textContent:a.name}),
     el("small",{textContent:[a.version&&"v"+a.version,a.size].filter(Boolean).join(" | ")}),el("small",{textContent:a.info||""}),
     el("button",{textContent:"Descargar",onclick:()=>openGate(a)}))));
   if(!found.length)$("#grid").textContent=apps.length?"No hay apps con ese nombre.":"Todavía no hay apps. Entra en Admin y publica la primera.";
-  $("#total").textContent=apps.filter(a=>!a.hidden).length;
+  $("#total").textContent=apps.filter(a=>!a.hidden&&!a.linkOnly).length;
   $("#list").replaceChildren(...apps.map(a=>{
     const b=(t,f)=>el("button",{className:"ghost",textContent:t,onclick:e=>f(e.target)});
-    return el("div",{className:"row"},el("span",{textContent:a.name+(a.hidden?" (oculta)":"")}),
-      b("Editar",()=>edit(a)),b(a.hidden?"Mostrar":"Ocultar",()=>change(a,{hidden:!a.hidden})),
+    return el("div",{className:"row"},el("span",{textContent:a.name+(a.hidden?" (oculta)":"")+(a.linkOnly?" (solo enlace)":"")}),
+      b("Copiar enlace",()=>copyLink(a)),b("Editar",()=>edit(a)),b(a.hidden?"Mostrar":"Ocultar",()=>change(a,{hidden:!a.hidden})),
       b("Subir arriba",()=>change(a,{created:Date.now()})),b("Borrar",t=>remove(a,t)));
   }));
 }
@@ -230,11 +237,17 @@ const STEPS=[
    const goal=30*lv;let s=goal;const b=bar(),num=el("div",{className:"num",textContent:s});box.append(num,b);
    every(()=>{if(document.hidden)return;num.textContent=--s;fill(b,1-s/goal);if(s<=0)done()},1000);
  }},
- {t:"Caza las llaves",d:"Toca la llave. Cambia de sitio; si fallas, retrocedes 2.",run(box,lv,done){
-   const goal=15*lv;let n=0,pos=rand(16);const b=bar(),pad=el("div",{className:"pad"});
-   const move=()=>{pos=(pos+1+rand(15))%16;[...pad.children].forEach((c,i)=>{c.textContent=i===pos?"🔑":"";c.className=i===pos?"hit":""})};
-   for(let i=0;i<16;i++)pad.append(el("button",{ariaLabel:"Casilla "+(i+1),onclick(){n=i===pos?n+1:Math.max(0,n-2);fill(b,n/goal);n>=goal?done():move()}}));
-   box.append(pad,b);move();every(move,1500);
+ {t:"Toca en orden",d:"Toca los números del 1 al 6 en orden. Si fallas, no pasa nada.",run(box,lv,done){
+   const rounds=lv;let r=0,next=1;const b=bar(),info=el("p"),pad=el("div",{className:"pad"});
+   const build=()=>{next=1;info.textContent="Ronda "+(r+1)+" de "+rounds;
+     const nums=[1,2,3,4,5,6].sort(()=>Math.random()-.5);
+     pad.replaceChildren(...nums.map(n=>el("button",{textContent:n,onclick(e){
+       if(n!==next)return;
+       e.target.disabled=true;e.target.style.opacity=.3;next++;
+       fill(b,(r*6+next-1)/(rounds*6));
+       if(next>6){r++;r>=rounds?done():build()}
+     }})))};
+   box.append(info,pad,b);build();
  }},
  {t:"Mantén la presión",d:"Mantén pulsado hasta llenar la barra, varias veces.",run(box,lv,done){
    const goal=3*lv;let n=0,p=0,down=false;const b=bar(),num=el("div",{className:"num",textContent:"0/"+goal}),btn=el("button",{className:"big",textContent:"MANTÉN"});
@@ -268,6 +281,11 @@ function step(app,i){
     el("button",{textContent:i<4?"Siguiente paso":"Abrir la bóveda",onclick:()=>step(app,i+1)}))});
 }
 /* Administrador */
+function copyLink(a){
+  const link=location.origin+location.pathname+"?app="+encodeURIComponent(a.id);
+  if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>say("Enlace copiado: "+link),()=>prompt("Copia el enlace:",link));
+  else prompt("Copia el enlace:",link);
+}
 const say=t=>$("#aMsg").textContent=t;
 function openAdmin(){$("#admin").show()}
 auth.onAuthStateChanged(u=>{$("#login").hidden=!!u;$("#panel").hidden=!u});
@@ -280,10 +298,10 @@ const toIcon=async f=>{const img=await createImageBitmap(f),c=el("canvas",{width
   c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,160,160);return c.toDataURL("image/webp",.85)};
 let editing=null;
 const FIELDS=["#fName","#fVer","#fInfo","#fIcon","#fApk","#fUrl"];
-function reset(){editing=null;FIELDS.forEach(i=>$(i).value="");$("#fLevel").value=1;$("#publish").textContent="Publicar app";$("#cancel").hidden=true}
+function reset(){editing=null;FIELDS.forEach(i=>$(i).value="");$("#fLevel").value=1;$("#fLink").checked=false;$("#publish").textContent="Publicar app";$("#cancel").hidden=true}
 function edit(a){
   if(busy)return say("Espera a que termine la subida.");
-  reset();editing=a;$("#fName").value=a.name;$("#fVer").value=a.version||"";$("#fInfo").value=a.info||"";$("#fLevel").value=a.level||1;
+  reset();editing=a;$("#fName").value=a.name;$("#fVer").value=a.version||"";$("#fInfo").value=a.info||"";$("#fLevel").value=a.level||1;$("#fLink").checked=!!a.linkOnly;
   $("#publish").textContent="Guardar cambios";$("#cancel").hidden=false;
   say("Editando "+a.name+". Deja vacíos el archivo, enlace e icono para conservarlos.");$("#fName").scrollIntoView();
 }
@@ -311,7 +329,7 @@ $("#publish").onclick=async e=>{
   const target=editing;e.target.disabled=true;busy=true;say("");
   $("#upClose").hidden=true;$("#up").hidden=false;progress(0,"Preparando "+name+"…");$("#admin").close();
   try{
-    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value};
+    const a={name,version:$("#fVer").value.trim(),info:$("#fInfo").value.trim(),level:+$("#fLevel").value,linkOnly:$("#fLink").checked};
     if($("#fIcon").files[0])a.icon=await toIcon($("#fIcon").files[0]);
     if(file)Object.assign(a,await upload(file,name));
     else if(url)Object.assign(a,{url,parts:null,fileIds:[],size:""});
