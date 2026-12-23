@@ -72,7 +72,7 @@ body.full{overflow:hidden}
   <div class="card">
     <b>Cuentas borradas en Firebase</b>
     <div class="muted">Quita de la lista, de los amigos y de las salas a quienes ya no existen en Authentication.</div>
-    <input id="client" placeholder="ID de cliente OAuth (…apps.googleusercontent.com)">
+    <input id="client" value="27818233939-01n7o6thgmrmvcjgpc0neib2j0sgpv8j.apps.googleusercontent.com">
     <button class="red" id="clean">Buscar cuentas borradas</button>
   </div>
 
@@ -252,7 +252,7 @@ onpopstate = hideDetail;      // el botón Atrás del teléfono también cierra
 // ---------- Eliminar ----------
 // Borrar la cuenta de otra persona exige entrar con la cuenta de Google dueña del proyecto
 let owner = "", ownerExpires = 0, armed = false;
-try { $("client").value = localStorage.getItem("client") || ""; } catch (e) {}
+// el ID de cliente ya está puesto en el campo de la pantalla principal
 
 function disarm() { armed = false; $("del").textContent = "Eliminar jugador"; }
 
