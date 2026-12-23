@@ -17,7 +17,11 @@ button.red{background:#ff5c5c}button.gray{background:#3a435e;color:#fff}
 .player{cursor:pointer;display:flex;justify-content:space-between;gap:8px}
 .muted{color:#9aa3bd;font-size:13px}
 #msg{position:fixed;left:10px;right:10px;bottom:10px;padding:12px;border-radius:10px;background:#2e7d4f;display:none}
-.hide{display:none}
+#detail{position:fixed;inset:0;z-index:5;overflow:auto;background:#101420;padding:14px}
+#detail .inner{max-width:760px;margin:auto}
+#msg{z-index:10}
+body.full{overflow:hidden}
+.hide,#detail.hide{display:none}
 </style>
 </head>
 <body>
@@ -39,12 +43,13 @@ button.red{background:#ff5c5c}button.gray{background:#3a435e;color:#fff}
     <b>Para TODOS los jugadores</b>
     <input id="allAmount" type="number" placeholder="Cantidad de bananas">
     <button id="allGive">Mandar a todos</button>
-    <textarea id="allText" placeholder="Aviso para todos"></textarea>
-    <button id="allNotice">Enviar aviso a todos</button>
+    <textarea id="allText" placeholder="Mensaje para todos"></textarea>
+    <button id="allNotice">Enviar mensaje a todos</button>
   </div>
 
-  <div id="detail" class="card hide">
-    <h3 id="dName"></h3>
+  <div id="detail" class="hide"><div class="inner">
+    <button class="gray" id="close">← Volver</button>
+    <h2 id="dName"></h2>
     <div id="dInfo" class="muted"></div>
     <input id="amount" type="number" min="1" placeholder="Cantidad de bananas">
     <div class="row">
@@ -56,15 +61,21 @@ button.red{background:#ff5c5c}button.gray{background:#3a435e;color:#fff}
     <div class="row">
       <button id="notice">Enviar mensaje</button>
       <button class="red" id="ban">Banear</button>
-      <button class="gray" id="close">Cerrar</button>
     </div>
-  </div>
+    <div class="card">
+      <b>Eliminar jugador para siempre</b>
+      <div class="muted">Borra su cuenta, su correo y sus datos. No se puede deshacer.</div>
+      <input id="client" placeholder="ID de cliente OAuth (…apps.googleusercontent.com)">
+      <button class="red" id="del">Eliminar jugador</button>
+    </div>
+  </div></div>
 
   <input id="search" placeholder="Buscar por ID de 8 dígitos o nombre">
   <div id="list"></div>
 </div>
 <div id="msg"></div>
 
+<script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 // Datos de tu proyecto de Firebase
 const API_KEY = "AIzaSyBTUYQl6iAkncopKgDI2a9dYYpHbEfJhMw";
@@ -160,19 +171,21 @@ function paint() {
     const c = el("div", undefined, "card player");
     const left = el("div");
     left.append(el("b", (p.banned ? "⛔ " : "") + p.name), el("div", "ID: " + (p.code || "sin ID"), "muted"));
-    c.append(left, el("div", p.bananas + " 🍌" + (p.gift ? " (pendiente " + p.gift + ")" : "")));
+    c.append(left, el("div", p.bananas + " 🍌" + (p.gift < 0 ? " (se quitarán " + -p.gift + ")" : "")));
     c.onclick = () => open(p);
     return c;
   }));
 }
 
 async function open(p) {
+  if ($("detail").classList.contains("hide")) history.pushState({}, "");
   sel = p;
+  disarm();
   $("detail").classList.remove("hide");
+  document.body.classList.add("full");
   $("dName").textContent = p.name;
   $("dInfo").textContent = "Cargando...";
   $("ban").textContent = p.banned ? "Quitar baneo" : "Banear";
-  scrollTo(0, $("detail").offsetTop - 10);
   let info = "ID: " + p.code + " · " + p.bananas + " 🍌";
   try {
     const d = await api(FS + p.path + "?mask.fieldPaths=save");
@@ -211,17 +224,93 @@ function amount(id) {
   return 0;
 }
 
-$("give").onclick = () => { const n = amount("amount"); if (n) send([addBananas(sel, n)], "Bananas enviadas"); };
+$("give").onclick = () => { const n = amount("amount"); if (n) send([addBananas(sel, n)], "Regalo enviado al buzón"); };
 $("take").onclick = () => { const n = amount("amount"); if (n && confirm("¿Quitar " + n + " a " + sel.name + "?")) send([addBananas(sel, -n)], "Se quitarán al jugador"); };
-$("car").onclick = () => send([setField(sel, "regaloCarros", {integerValue: "2"})], "Mustang enviado");
+$("car").onclick = () => send([setField(sel, "regaloCarros", {integerValue: "2"})], "Mustang enviado al buzón");
 $("notice").onclick = () => { const t = $("text").value.trim(); if (t) send([setField(sel, "aviso", {stringValue: t})], "Mensaje enviado"); };
 $("ban").onclick = () => {
   if (confirm((sel.banned ? "¿Quitar baneo a " : "¿Banear a ") + sel.name + "?"))
     send([setField(sel, "baneado", {integerValue: sel.banned ? "0" : "1"})], "Listo");
 };
-$("allGive").onclick = () => { const n = amount("allAmount"); if (n && confirm("¿Mandar " + n + " a " + players.length + " jugadores?")) send(players.map(p => addBananas(p, n)), "Enviado a todos"); };
-$("allNotice").onclick = () => { const t = $("allText").value.trim(); if (t && confirm("¿Enviar a todos?")) send(players.map(p => setField(p, "aviso", {stringValue: t})), "Aviso enviado"); };
-$("close").onclick = () => { sel = null; $("detail").classList.add("hide"); };
+$("allGive").onclick = () => { const n = amount("allAmount"); if (n && confirm("¿Mandar " + n + " a " + players.length + " jugadores?")) send(players.map(p => addBananas(p, n)), "Regalo enviado a todos"); };
+$("allNotice").onclick = () => { const t = $("allText").value.trim(); if (t && confirm("¿Enviar a todos?")) send(players.map(p => setField(p, "aviso", {stringValue: t})), "Mensaje enviado a todos"); };
+// ---------- Pantalla completa del jugador ----------
+function hideDetail() {
+  sel = null;
+  $("detail").classList.add("hide");
+  document.body.classList.remove("full");
+}
+$("close").onclick = () => history.back();
+onpopstate = hideDetail;      // el botón Atrás del teléfono también cierra
+
+// ---------- Eliminar ----------
+// Borrar la cuenta de otra persona exige entrar con la cuenta de Google dueña del proyecto
+let owner = "", ownerExpires = 0, armed = false;
+try { $("client").value = localStorage.getItem("client") || ""; } catch (e) {}
+
+function disarm() { armed = false; $("del").textContent = "Eliminar jugador"; }
+
+function ownerToken(clientId) {
+  return new Promise((ok, fail) => {
+    if (Date.now() < ownerExpires) return ok(owner);
+    if (!window.google) return fail(new Error("No cargó el acceso de Google. Abre la web desde su enlace https"));
+    google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+      callback: r => {
+        if (r.error) return fail(new Error("Google: " + r.error));
+        owner = r.access_token; ownerExpires = Date.now() + (r.expires_in - 60) * 1000; ok(owner);
+      },
+      error_callback: e => fail(new Error("Google: " + (e.message || e.type)))
+    }).requestAccessToken();
+  });
+}
+
+async function asOwner(method, url, body) {
+  const r = await fetch(url, {method, body: body && JSON.stringify(body),
+    headers: {Authorization: "Bearer " + owner, "Content-Type": "application/json"}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || j.error || "Error " + r.status);
+  return j;
+}
+
+async function remove(p) {
+  const uid = p.path.split("/").pop();
+  // 1. La cuenta y el correo (Authentication)
+  try {
+    await asOwner("POST", "https://identitytoolkit.googleapis.com/v1/projects/" + PROJECT + "/accounts:delete", {localId: uid});
+  } catch (e) { if (!/USER_NOT_FOUND/.test(e.message)) throw e; }
+  // 2. Amistades y solicitudes
+  for (const field of ["from", "to"]) {
+    const found = await asOwner("POST", FS + DOCS + ":runQuery", {structuredQuery: {
+      from: [{collectionId: "friendRequests"}],
+      where: {fieldFilter: {field: {fieldPath: field}, op: "EQUAL", value: {stringValue: uid}}}}});
+    for (const row of found) if (row.document) await asOwner("DELETE", FS + row.document.name);
+  }
+  // 3. Partida, sala, invitación, ID y por último su perfil
+  await asOwner("DELETE", "https://" + PROJECT + "-default-rtdb.firebaseio.com/matches/" + uid + ".json").catch(() => {});
+  const docs = [DOCS + "/parties/" + uid, DOCS + "/invites/" + uid];
+  if (p.code) docs.push(DOCS + "/codes/" + p.code);
+  docs.push(p.path);
+  for (const d of docs) await asOwner("DELETE", FS + d);
+}
+
+$("del").onclick = async () => {
+  const p = sel, clientId = $("client").value.trim();
+  if (!clientId) return say("Falta el ID de cliente OAuth", true);
+  if (!armed) { armed = true; $("del").textContent = "Toca otra vez para eliminar a " + p.name; return; }
+  disarm();
+  try {
+    await ownerToken(clientId);      // primero, para que el navegador deje abrir la ventana de Google
+    try { localStorage.setItem("client", clientId); } catch (e) {}
+    $("del").disabled = true;
+    await remove(p);
+    say("Jugador eliminado");
+    history.back();
+    await load();
+  } catch (e) { say(e.message, true); }
+  $("del").disabled = false;
+};
 $("reload").onclick = () => load().then(() => say("Actualizado")).catch(e => say(e.message, true));
 $("search").oninput = paint;
 $("pass").onkeydown = e => { if (e.key === "Enter") $("enter").click(); };
