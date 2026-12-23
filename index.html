@@ -65,10 +65,16 @@ body.full{overflow:hidden}
     <div class="card">
       <b>Eliminar jugador para siempre</b>
       <div class="muted">Borra su cuenta, su correo y sus datos. No se puede deshacer.</div>
-      <input id="client" placeholder="ID de cliente OAuth (…apps.googleusercontent.com)">
       <button class="red" id="del">Eliminar jugador</button>
     </div>
   </div></div>
+
+  <div class="card">
+    <b>Cuentas borradas en Firebase</b>
+    <div class="muted">Quita de la lista, de los amigos y de las salas a quienes ya no existen en Authentication.</div>
+    <input id="client" placeholder="ID de cliente OAuth (…apps.googleusercontent.com)">
+    <button class="red" id="clean">Buscar cuentas borradas</button>
+  </div>
 
   <input id="search" placeholder="Buscar por ID de 8 dígitos o nombre">
   <div id="list"></div>
@@ -295,9 +301,49 @@ async function remove(p) {
   for (const d of docs) await asOwner("DELETE", FS + d);
 }
 
+// Perfiles cuya cuenta ya no existe en Authentication
+let orphans = [];
+const uidOf = p => p.path.split("/").pop();
+
+async function findOrphans() {
+  await load();
+  const alive = new Set();
+  for (let i = 0; i < players.length; i += 100) {
+    const j = await asOwner("POST", "https://identitytoolkit.googleapis.com/v1/projects/" + PROJECT + "/accounts:lookup",
+      {localId: players.slice(i, i + 100).map(uidOf)});
+    for (const u of j.users || []) alive.add(u.localId);
+  }
+  // si no aparece nadie, algo anda mal: mejor no borrar todo
+  if (players.length && !alive.size) throw new Error("Google no devolvió ninguna cuenta. No borré nada: revisa el proyecto");
+  return players.filter(p => !alive.has(uidOf(p)));
+}
+
+$("clean").onclick = async () => {
+  const b = $("clean"), clientId = $("client").value.trim();
+  if (!clientId) return say("Falta el ID de cliente OAuth", true);
+  try {
+    await ownerToken(clientId);
+    try { localStorage.setItem("client", clientId); } catch (e) {}
+    b.disabled = true;
+    if (!orphans.length) {
+      orphans = await findOrphans();
+      if (!orphans.length) say("No hay cuentas borradas pendientes");
+    } else {
+      for (const p of orphans) await remove(p);
+      say("Limpiados: " + orphans.length);
+      orphans = [];
+      await load();
+    }
+  } catch (e) { say(e.message, true); orphans = []; }
+  b.disabled = false;
+  b.textContent = orphans.length
+    ? "Borrar " + orphans.length + ": " + orphans.slice(0, 5).map(p => p.name).join(", ") + (orphans.length > 5 ? "…" : "")
+    : "Buscar cuentas borradas";
+};
+
 $("del").onclick = async () => {
   const p = sel, clientId = $("client").value.trim();
-  if (!clientId) return say("Falta el ID de cliente OAuth", true);
+  if (!clientId) return say("Primero pon el ID de cliente OAuth en la pantalla principal", true);
   if (!armed) { armed = true; $("del").textContent = "Toca otra vez para eliminar a " + p.name; return; }
   disarm();
   try {
