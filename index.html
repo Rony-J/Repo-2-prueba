@@ -178,12 +178,12 @@ function paint() {
     const left = el("div");
     left.append(el("b", (p.banned ? "⛔ " : "") + p.name), el("div", "ID: " + (p.code || "sin ID"), "muted"));
     c.append(left, el("div", p.bananas + " 🍌" + (p.gift < 0 ? " (se quitarán " + -p.gift + ")" : "")));
-    c.onclick = () => open(p);
+    c.onclick = () => showPlayer(p);
     return c;
   }));
 }
 
-async function open(p) {
+async function showPlayer(p) {
   if ($("detail").classList.contains("hide")) history.pushState({}, "");
   sel = p;
   disarm();
@@ -219,7 +219,7 @@ async function send(writes, ok) {
       await api(FS + DOCS + ":commit", {writes: writes.slice(i, i + 400)});
     say(ok);
     await load();
-    if (sel) { sel = players.find(p => p.path === sel.path); if (sel) open(sel); }
+    if (sel) { sel = players.find(p => p.path === sel.path); if (sel) showPlayer(sel); }
   } catch (e) { say(e.message, true); }
 }
 
