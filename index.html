@@ -25,7 +25,7 @@ body.full{overflow:hidden}
 </style>
 </head>
 <body>
-<h1>🍌 Panel de administrador</h1>
+<h1>Panel de administrador</h1>
 
 <div id="login" class="card">
   <input id="mail" type="email" placeholder="Correo de administrador" autocomplete="username">
@@ -41,7 +41,8 @@ body.full{overflow:hidden}
 
   <div class="card">
     <b>Para TODOS los jugadores</b>
-    <input id="allAmount" type="number" placeholder="Cantidad de bananas">
+    <select id="allKind" style="width:100%;padding:12px;margin:6px 0;font-size:16px;border-radius:10px"><option value="regalo">Monedas</option><option value="regaloDiamantes">Diamantes</option></select>
+    <input id="allAmount" type="number" placeholder="Cantidad">
     <button id="allGive">Mandar a todos</button>
     <textarea id="allText" placeholder="Mensaje para todos"></textarea>
     <button id="allNotice">Enviar mensaje a todos</button>
@@ -51,10 +52,11 @@ body.full{overflow:hidden}
     <button class="gray" id="close">← Volver</button>
     <h2 id="dName"></h2>
     <div id="dInfo" class="muted"></div>
-    <input id="amount" type="number" min="1" placeholder="Cantidad de bananas">
+    <select id="kind" style="width:100%;padding:12px;margin:6px 0;font-size:16px;border-radius:10px"><option value="regalo">Monedas</option><option value="regaloDiamantes">Diamantes</option></select>
+    <input id="amount" type="number" min="1" placeholder="Cantidad">
     <div class="row">
-      <button id="give">Mandar 🍌</button>
-      <button class="red" id="take">Quitar 🍌</button>
+      <button id="give">Mandar</button>
+      <button class="red" id="take">Quitar</button>
       <button class="gray" id="car">Dar Mustang</button>
     </div>
     <textarea id="text" placeholder="Mensaje para este jugador"></textarea>
@@ -144,14 +146,14 @@ const num = f => f ? Number(f.integerValue || 0) : 0;
 const str = f => f ? f.stringValue || "" : "";
 
 async function load() {
-  const mask = ["name", "code", "bananas", "regalo", "baneado"].map(f => "&mask.fieldPaths=" + f).join("");
+  const mask = ["name", "code", "bananas", "regalo", "regaloDiamantes", "baneado"].map(f => "&mask.fieldPaths=" + f).join("");
   let page = "", all = [];
   do {
     const j = await api(FS + DOCS + "/users?pageSize=300" + mask + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
     for (const d of j.documents || []) {
       const f = d.fields || {};
       all.push({path: d.name, name: str(f.name) || "Jugador", code: str(f.code),
-        bananas: num(f.bananas), gift: num(f.regalo), banned: num(f.baneado) === 1});
+        bananas: num(f.bananas), gift: num(f.regalo), gems: num(f.regaloDiamantes), banned: num(f.baneado) === 1});
     }
     page = j.nextPageToken || "";
   } while (page);
@@ -169,7 +171,7 @@ function el(tag, text, cls) {
 
 function paint() {
   $("stats").textContent = "Jugadores: " + players.length +
-    " · Bananas en total: " + players.reduce((s, p) => s + p.bananas, 0) +
+    " · Monedas en total: " + players.reduce((s, p) => s + p.bananas, 0) +
     " · Baneados: " + players.filter(p => p.banned).length;
   const q = $("search").value.trim().toLowerCase();
   const found = players.filter(p => p.code.includes(q) || p.name.toLowerCase().includes(q));
@@ -177,7 +179,8 @@ function paint() {
     const c = el("div", undefined, "card player");
     const left = el("div");
     left.append(el("b", (p.banned ? "⛔ " : "") + p.name), el("div", "ID: " + (p.code || "sin ID"), "muted"));
-    c.append(left, el("div", p.bananas + " 🍌" + (p.gift < 0 ? " (se quitarán " + -p.gift + ")" : "")));
+    c.append(left, el("div", p.bananas + " monedas" + (p.gift < 0 ? " (se quitarán " + -p.gift + ")" : "") +
+      (p.gems < 0 ? " (se quitarán " + -p.gems + " diamantes)" : p.gems > 0 ? " (" + p.gems + " diamantes por reclamar)" : "")));
     c.onclick = () => showPlayer(p);
     return c;
   }));
@@ -192,19 +195,19 @@ async function showPlayer(p) {
   $("dName").textContent = p.name;
   $("dInfo").textContent = "Cargando...";
   $("ban").textContent = p.banned ? "Quitar baneo" : "Banear";
-  let info = "ID: " + p.code + " · " + p.bananas + " 🍌";
+  let info = "ID: " + p.code + " · " + p.bananas + " monedas";
   try {
     const d = await api(FS + p.path + "?mask.fieldPaths=save");
     const g = JSON.parse(str(d.fields && d.fields.save) || "{}").blake_turner || {};
     const v = k => g[k] ? g[k][1] : 0;
-    info += " · Mustang: " + (v("owned") & 2 ? "sí" : "no") + " · Días jugados: " + v("dayCount") +
+    info += " · Diamantes: " + v("diamonds") + " · Mustang: " + (v("owned") & 2 ? "sí" : "no") + " · Días jugados: " + v("dayCount") +
       " · Misiones: " + v("missionsDone") + " · " + (v("stat_distM") / 1000).toFixed(1) + " km";
   } catch (e) { say(e.message, true); }
   if (sel === p) $("dInfo").textContent = info;
 }
 
-const addBananas = (p, n) => ({
-  transform: {document: p.path, fieldTransforms: [{fieldPath: "regalo", increment: {integerValue: String(n)}}]},
+const addGift = (p, n, field) => ({
+  transform: {document: p.path, fieldTransforms: [{fieldPath: field, increment: {integerValue: String(n)}}]},
   currentDocument: {exists: true}
 });
 const setField = (p, field, value) => ({
@@ -230,15 +233,15 @@ function amount(id) {
   return 0;
 }
 
-$("give").onclick = () => { const n = amount("amount"); if (n) send([addBananas(sel, n)], "Regalo enviado al buzón"); };
-$("take").onclick = () => { const n = amount("amount"); if (n && confirm("¿Quitar " + n + " a " + sel.name + "?")) send([addBananas(sel, -n)], "Se quitarán al jugador"); };
+$("give").onclick = () => { const n = amount("amount"); if (n) send([addGift(sel, n, $("kind").value)], "Regalo enviado al buzón"); };
+$("take").onclick = () => { const n = amount("amount"); if (n && confirm("¿Quitar " + n + " " + ($("kind").value === "regalo" ? "monedas" : "diamantes") + " a " + sel.name + "?")) send([addGift(sel, -n, $("kind").value)], "Se quitarán al jugador"); };
 $("car").onclick = () => send([setField(sel, "regaloCarros", {integerValue: "2"})], "Mustang enviado al buzón");
 $("notice").onclick = () => { const t = $("text").value.trim(); if (t) send([setField(sel, "aviso", {stringValue: t})], "Mensaje enviado"); };
 $("ban").onclick = () => {
   if (confirm((sel.banned ? "¿Quitar baneo a " : "¿Banear a ") + sel.name + "?"))
     send([setField(sel, "baneado", {integerValue: sel.banned ? "0" : "1"})], "Listo");
 };
-$("allGive").onclick = () => { const n = amount("allAmount"); if (n && confirm("¿Mandar " + n + " a " + players.length + " jugadores?")) send(players.map(p => addBananas(p, n)), "Regalo enviado a todos"); };
+$("allGive").onclick = () => { const n = amount("allAmount"); if (n && confirm("¿Mandar " + n + " " + ($("allKind").value === "regalo" ? "monedas" : "diamantes") + " a " + players.length + " jugadores?")) send(players.map(p => addGift(p, n, $("allKind").value)), "Regalo enviado a todos"); };
 $("allNotice").onclick = () => { const t = $("allText").value.trim(); if (t && confirm("¿Enviar a todos?")) send(players.map(p => setField(p, "aviso", {stringValue: t})), "Mensaje enviado a todos"); };
 // ---------- Pantalla completa del jugador ----------
 function hideDetail() {
