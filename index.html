@@ -67,6 +67,14 @@ nav button.on{background:#ffc93c;color:#000}
   </section>
 
   <section id="tab-todos" class="hide">
+    <div class="card"><b>Nueva versión del juego</b>
+      <div class="muted" id="vNow"></div>
+      <input id="vNum" type="number" min="1" placeholder="Número de versión nueva (versionCode), ej. 2">
+      <input id="vLink" type="url" placeholder="Enlace de descarga" value="https://cloudvery.vercel.app/">
+      <input id="vMsg" type="text" placeholder="Mensaje, ej. Nuevo chat y mejoras">
+      <div class="row"><button id="vLater">Publicar con 5 horas</button><button id="vNowBtn">Publicar obligatoria ya</button></div>
+      <div class="row"><button class="gray" id="vOff">Quitar aviso</button></div>
+    </div>
     <div class="card"><b>Regalo para TODOS</b>
       <select id="allKind"><option value="regalo">Monedas</option><option value="regaloDiamantes">Diamantes</option></select>
       <input id="allAmount" type="number" placeholder="Cantidad">
@@ -194,6 +202,7 @@ $("enter").onclick = async () => {
     $("uidbox").textContent = "Tu UID de administrador: " + j.localId;
     await load();
     await loadShop();
+    await loadVersion().catch(e => say(e.message, true));
     $("login").classList.add("hide");
     $("app").classList.remove("hide");
   } catch (e) { say(e.message, true); }
@@ -561,6 +570,32 @@ $("del").onclick = async () => {
   } catch (e) { say(e.message, true); }
   $("del").disabled = false;
 };
+
+// ---------- Versión del juego ----------
+async function loadVersion() {
+  const v = await readJson("version");
+  if (v && v.version) {
+    $("vNum").value = v.version; $("vLink").value = v.link; $("vMsg").value = v.mensaje;
+    $("vNow").textContent = "Publicada: versión " + v.version + (v.horas ? " (con " + v.horas + " horas desde " : " (obligatoria desde ") + new Date(v.desde).toLocaleString() + ")";
+  } else $("vNow").textContent = "No hay aviso publicado";
+}
+async function saveVersion(data, done) {
+  try {
+    await api(FS + DOCS + "/tienda/version", {fields: {json: {stringValue: JSON.stringify(data)}}}, "PATCH");
+    await loadVersion();
+    say(done);
+  } catch (e) { say(e.message, true); }
+}
+function publishVersion(horas) {
+  const version = parseInt($("vNum").value, 10), link = $("vLink").value.trim();
+  if (!(version > 1)) return say("Pon el número de la versión nueva (2 o más)", true);
+  if (!/^https:\/\/\S+$/.test(link)) return say("El enlace debe empezar con https://", true);
+  if (!confirm("¿Publicar la versión " + version + (horas ? " con 5 horas de plazo?" : " como obligatoria ya?"))) return;
+  saveVersion({version, link, mensaje: $("vMsg").value.trim(), horas, desde: Date.now()}, "Aviso publicado");
+}
+$("vLater").onclick = () => publishVersion(5);
+$("vNowBtn").onclick = () => publishVersion(0);
+$("vOff").onclick = () => saveVersion({version: 0}, "Aviso quitado");
 
 $("reload").onclick = () => load().then(loadShop).then(() => say("Actualizado")).catch(e => say(e.message, true));
 $("search").oninput = paint;
