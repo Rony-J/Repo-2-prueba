@@ -124,7 +124,8 @@ nav button.on{background:#ffc93c;color:#000}
   </div>
   <div class="card"><b>Precio en la tienda</b>
     <input id="iPrice" type="number" min="1">
-    <div class="row"><button id="iSave">Guardar precio</button><button class="gray" id="iReset">Precio original</button></div>
+    <select id="iCoin"><option value="m">Se paga con monedas 🪙</option><option value="d">Se paga con diamantes 💎</option></select>
+    <div class="row"><button id="iSave">Guardar precio y moneda</button><button class="gray" id="iReset">Precio original</button></div>
   </div>
   <div class="card"><b>Mandar a un jugador</b>
     <input id="iCode" inputmode="numeric" placeholder="ID de 8 dígitos">
@@ -220,7 +221,8 @@ async function loadShop() {
 }
 
 const priceOf = x => prices[x.id] || x.p;
-const coin = x => x.m === "d" ? "💎" : "🪙";
+const coinOf = x => prices[x.id + "_m"] || x.m;
+const coin = x => coinOf(x) === "d" ? "💎" : "🪙";
 // el carro inicial es gratis
 const sellable = () => catalog.filter(x => x.p > 0);
 
@@ -254,16 +256,17 @@ function paintShop() {
   $("shop").replaceChildren(...sellable()
     .filter(x => (cat === "todo" || x.t === cat) && x.n.toLowerCase().includes(q))
     .map(x => {
-      const c = tile(x, priceOf(x) + " " + coin(x) + (prices[x.id] ? " ✏️" : ""));
+      const c = tile(x, priceOf(x) + " " + coin(x) + (prices[x.id] || prices[x.id + "_m"] ? " ✏️" : ""));
       c.onclick = () => openItem(x);
       return c;
     }));
 }
 
-async function savePrice(value) {
+async function savePrice(value, money) {
   try {
     const next = {...((await readJson("precios")) || {})};
-    if (value) next[item.id] = value; else delete next[item.id];
+    if (value) { next[item.id] = value; next[item.id + "_m"] = money; }
+    else { delete next[item.id]; delete next[item.id + "_m"]; }
     await api(FS + DOCS + "/tienda/precios", {fields: {json: {stringValue: JSON.stringify(next)}}}, "PATCH");
     prices = next;
     paintShop();
@@ -282,14 +285,15 @@ function openItem(x) {
   item = x;
   $("iImg").src = /^data:image\//.test(x.img) ? x.img : "";
   $("iName").textContent = x.n;
-  $("iInfo").textContent = "Precio actual: " + priceOf(x) + " " + coin(x) + " · Original: " + x.p;
+  $("iInfo").textContent = "Precio actual: " + priceOf(x) + " " + coin(x) + " · Original: " + x.p + (x.m === "d" ? " 💎" : " 🪙");
+  $("iCoin").value = coinOf(x);
   $("iPrice").value = priceOf(x);
   openScreen("itemBox");
 }
 
 $("iSave").onclick = () => {
   const n = Number($("iPrice").value);
-  if (Number.isInteger(n) && n > 0 && n <= 1000000) savePrice(n);
+  if (Number.isInteger(n) && n > 0 && n <= 1000000) savePrice(n, $("iCoin").value);
   else say("Pon un precio entre 1 y 1,000,000", true);
 };
 $("iReset").onclick = () => savePrice(0);
